@@ -708,6 +708,8 @@ static bool lcm_panel_is_p0(void)
 		return false;
 }
 
+static void lcm_panel_init(struct drm_panel *panel);
+
 static int lcm_prepare(struct drm_panel *panel)
 {
 	struct l11a_lcm *ctx = panel_to_lcm(panel);
@@ -749,7 +751,7 @@ static int lcm_prepare(struct drm_panel *panel)
 	gpiod_set_value(ctx->reset_gpio, 1);
 	udelay(10 * 1000);
 	devm_gpiod_put(ctx->dev, ctx->reset_gpio);
-	//lcm_panel_init(ctx);
+	lcm_panel_init(panel);
 
 	ret = ctx->error;
 	if (ret < 0)
@@ -1391,7 +1393,6 @@ static int mode_switch(struct drm_panel *panel,
 	return ret;
 }
 
-#ifdef CONFIG_MI_DISP
 static void lcm_panel_init(struct drm_panel *panel)
 {
 	struct l11a_lcm *ctx = panel_to_lcm(panel);
@@ -1443,6 +1444,7 @@ static void lcm_panel_init(struct drm_panel *panel)
 err:
 	pr_info("%s: -\n", __func__);
 }
+#ifdef CONFIG_MI_DISP
 
 static bool get_lcm_initialized(struct drm_panel *panel)
 {
