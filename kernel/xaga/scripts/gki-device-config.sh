@@ -11,6 +11,10 @@ python3 "$WS/kernel/xaga/scripts/gki-vendor-config.py" --output "$OUT/vendor-onl
 cp "$REFERENCE/.config" "$OUT/.config"
 bash "$WS/kernel-6.12/scripts/kconfig/merge_config.sh" -m -O "$OUT" \
   "$OUT/.config" "$OUT/vendor-only.config"
+if [ -n "${RUBENS_LOCALVERSION:-}" ]; then
+  sed -i '/^CONFIG_LOCALVERSION=/d; /^CONFIG_LOCALVERSION_AUTO=/d; /^# CONFIG_LOCALVERSION_AUTO /d' "$OUT/.config"
+  printf 'CONFIG_LOCALVERSION="%s"\n# CONFIG_LOCALVERSION_AUTO is not set\n' "$RUBENS_LOCALVERSION" >> "$OUT/.config"
+fi
 KCONFIG_EXT_PREFIX="$WS/kernel/kernel_device_modules-6.12/" \
   make -C "$WS/kernel-6.12" O="$OUT" ARCH=arm64 "LLVM=$LLVM" "RUSTC=$RUSTC" olddefconfig
 python3 - "$REFERENCE/.config" "$OUT/.config" <<'PY'
