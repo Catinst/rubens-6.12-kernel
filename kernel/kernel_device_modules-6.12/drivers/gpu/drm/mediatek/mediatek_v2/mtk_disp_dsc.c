@@ -519,7 +519,7 @@ static void mtk_dsc1_config(struct mtk_ddp_comp *comp,
 		if (dsc_params->ver == 2)
 			dsc_con = 0x4080;
 		else
-			dsc_con = 0x0080;
+			dsc_con = 0x4000; /* RUBENS-PORT: MT6895 DSC 1.1 requires 0x4000 (not 0x0080) */
 		dsc_con |= DSC_UFOE_SEL;
 		if (comp->mtk_crtc->is_dual_pipe && !dsc_params->dual_dsc_enable) {
 			if (comp->mtk_crtc->panel_ext->params->output_mode
@@ -1139,7 +1139,7 @@ static void mtk_dsc_config(struct mtk_ddp_comp *comp,
 		if (dsc_params->ver == 2)
 			dsc_con = 0x4080;
 		else
-			dsc_con = 0x0080;
+			dsc_con = 0x4000; /* RUBENS-PORT: MT6895 DSC 1.1 requires 0x4000 (not 0x0080) */
 		dsc_con |= DSC_UFOE_SEL;
 		if (comp->mtk_crtc->is_dual_pipe && !dsc_params->dual_dsc_enable) {
 			if (comp->mtk_crtc->panel_ext->params->output_mode
