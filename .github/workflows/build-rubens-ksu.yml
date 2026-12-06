@@ -1,0 +1,71 @@
+name: Build rubens 6.12.58 KernelSU LKM
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-ksu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev python3 zstd
+
+      - name: Restore LLVM 22.1.8 cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/llvm-22.1.8
+          key: llvm-22.1.8-linux-x64-v1
+
+      - name: Restore pahole 1.28 cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/pahole-1.28
+          key: pahole-1.28-ubuntu2404-v1
+
+      - name: Restore gki-device-6.12.58-kmi6-v1 cache
+        uses: actions/cache/restore@v4
+        with:
+          path: out/gki-device
+          key: gki-device-6.12.58-kmi6-v1
+
+      - name: Shallow checkout ACK android16-6.12-2025-12_r1
+        run: |
+          mkdir -p /tmp/ack-6.12
+          git -C /tmp/ack-6.12 init -q
+          git -C /tmp/ack-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C /tmp/ack-6.12 fetch --depth=1 origin refs/tags/android16-6.12-2025-12_r1
+          git -C /tmp/ack-6.12 checkout -q FETCH_HEAD
+
+      - name: Clone KernelSU and build kernelsu.ko LKM
+        run: |
+          set -euo pipefail
+          export PATH="/opt/llvm-22.1.8/bin:/opt/pahole-1.28/bin:$PATH"
+          git clone --depth=50 https://github.com/tiann/KernelSU.git /tmp/KernelSU
+          make -C /tmp/ack-6.12 O="$PWD/out/gki-device" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
+            M=/tmp/KernelSU/kernel CONFIG_KSU=m \
+            -j"$(nproc)" modules
+          mkdir -p out/ksu
+          cp /tmp/KernelSU/kernel/kernelsu.ko out/ksu/kernelsu.ko
+          llvm-strip --strip-debug out/ksu/kernelsu.ko
+          ls -lh out/ksu/kernelsu.ko
+          /usr/sbin/modinfo out/ksu/kernelsu.ko
+
+      - name: Upload kernelsu.ko artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rubens-6.12.58-ksu-lkm
+          retention-days: 14
+          path: out/ksu/kernelsu.ko
