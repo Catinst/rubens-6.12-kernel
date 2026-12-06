@@ -22,16 +22,16 @@ jobs:
 
       - name: Shallow fetch ACK 6.12 dt-bindings headers
         run: |
-          mkdir -p kernel/kernel-6.12
-          git -C kernel/kernel-6.12 init
-          git -C kernel/kernel-6.12 remote add origin https://android.googlesource.com/kernel/common
-          git -C kernel/kernel-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
-          git -C kernel/kernel-6.12 checkout FETCH_HEAD -- include/dt-bindings
+          mkdir -p /tmp/ack-6.12
+          git -C /tmp/ack-6.12 init
+          git -C /tmp/ack-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C /tmp/ack-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
+          git -C /tmp/ack-6.12 checkout FETCH_HEAD -- include/dt-bindings
 
       - name: Build xiaomi_mt6895_common.dtb and rubens.dtbo + fdtoverlay verify
         run: |
           WS="$PWD"
-          KERNEL="$WS/kernel/kernel-6.12"
+          KERNEL="/tmp/ack-6.12"
           DM="$WS/kernel/kernel_device_modules-6.12"
           DTS="$WS/kernel/xaga/dtbo/mediatek"
           OUT="$WS/out/dtb"
