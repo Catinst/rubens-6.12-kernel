@@ -14809,55 +14809,40 @@ cpuqos_mode,dnth0,dnth1,upth0,upth1";
 #include "mediatek/trusty.dtsi"
 
 /*
- * XAGA-PORT: DSI 面板节点。
- *
- * 基座 DTS 里 dsi@14017000 只有 controller 属性，没有 panel 子节点，
- * 于是 mtk_dsi_probe() 找不到 panel → 一直 defer → component_add 永不执行
- * → component framework 永远不调 mtk_drm_bind() → 没有 /dev/dri/card0。
- * 真机 expdb 佐证：XAGA-NODE /soc/dsi@14017000: bound=0，其余 53 个显示
- * 节点全部 bound=1。
- *
- * 节点结构照抄 5.10 官方布局（panel1@0 = l16_42，panel2@0 = l16_36，
- * LK 的 disp_lcm_fill_lcm_dts_phandle 会把 dsi_out 写到 panel2）。
+ * RUBENS-PORT: K50 (rubens) Samsung 2K 120Hz OLED CMD+DSC panel + stock dtbo_a
+ * compatibility stubs so stock signed dtbo_a overlays cleanly (73/73 fixups)
+ * without ever flashing dtbo_a (K50 LK checks MTK cert1/cert2 on dtbo_a).
  */
+/ {
+	fingerprint: fingerprint {
+		status = "disabled";
+	};
+	tboard_thermistor4: thermal-ntc4 {
+		status = "disabled";
+	};
+	tboard_thermistor5: thermal-ntc5 {
+		status = "disabled";
+	};
+	tboard_thermistor6: thermal-ntc6 {
+		status = "disabled";
+	};
+	tboard_thermistor7: thermal-ntc7 {
+		status = "disabled";
+	};
+};
+
 &dsi0 {
 	status = "okay";
 	#address-cells = <1>;
 	#size-cells = <0>;
+	power-domains = <&scpsys MT6895_POWER_DOMAIN_DISP>;
 
 	panel1@0 {
-		compatible = "l16_42_02_0a_dsc_vdo,lcm";
+		compatible = "l11a_38_0a_0a_dsc_cmd,lcm";
 		reg = <0>;
 		reset-gpios = <&pio 41 0>;
-		dvdd-gpios = <&pio 118 0>;
-		cam-gpios = <&pio 158 0>;
-		leden-gpios = <&pio 215 0>;
-		/* XAGA-PORT: 暂不给 vrf18-supply —— SPMI 还没通（spmi-mtk 的 irq 全 -6），
-		 * mt6368-regulator 不会 probe；fw_devlink 会把 panel 的 mipi_dsi_device
-		 * 挡在 lcm_probe() 之前（devices_deferred 里能看到 vrf18-aif）。
-		 * 面板驱动 regulator_get() 失败只打印不中止，先让它 probe 完拿到 drm_panel。 */
-		mi,esd-err-irq-gpio = <&pio 1 0x2002>;
 		port {
 			panel_in1: endpoint {
-				remote-endpoint = <&dsi_out>;
-			};
-		};
-	};
-
-	panel2@0 {
-		compatible = "l16_36_02_0b_dsc_vdo,lcm";
-		reg = <1>;
-		reset-gpios = <&pio 41 0>;
-		dvdd-gpios = <&pio 118 0>;
-		cam-gpios = <&pio 158 0>;
-		leden-gpios = <&pio 215 0>;
-		/* XAGA-PORT: 暂不给 vrf18-supply —— SPMI 还没通（spmi-mtk 的 irq 全 -6），
-		 * mt6368-regulator 不会 probe；fw_devlink 会把 panel 的 mipi_dsi_device
-		 * 挡在 lcm_probe() 之前（devices_deferred 里能看到 vrf18-aif）。
-		 * 面板驱动 regulator_get() 失败只打印不中止，先让它 probe 完拿到 drm_panel。 */
-		mi,esd-err-irq-gpio = <&pio 1 0x2002>;
-		port {
-			panel_in2: endpoint {
 				remote-endpoint = <&dsi_out>;
 			};
 		};
@@ -14875,13 +14860,6 @@ cpuqos_mode,dnth0,dnth1,upth0,upth1";
 	};
 };
 
-/*
- * XAGA-PORT: 点亮所需的最后一组 DT 补丁。
- * 目前状态：card0 已出现、skyward 已能打开 /dev/dri/card0 进 Menu，
- * 但屏仍黑 —— 缺的是「背光 + 屏偏压 + PHY 电源域 + 管线 SMI」。
- */
-
-/* 1) 背光：没有 compatible 时 leds-mtk-disp.ko 不会 bind，没有 backlight 设备 */
 &mtk_leds {
 	compatible = "mediatek,disp-leds";
 
@@ -14894,40 +14872,26 @@ cpuqos_mode,dnth0,dnth1,upth0,upth1";
 	};
 };
 
-/* 2) MIPI TX PHY 的电源域：PHY 寄存器在 DISP 域内 */
 &mipi_tx_config0 {
 	power-domains = <&scpsys MT6895_POWER_DOMAIN_DISP>;
 	status = "okay";
 };
 
-/* 3) dispsys_config 的 pd-others/pd-names：
- *    mtk_drm_get_pd_device("dsi_phy0"/"dsi_phy1"/"side_dispsys") 依赖它，
- *    缺失时 MIPI TX PHY 不参与 pm_runtime → 无 DSI 信号（expdb 里就是
- *    "can't match side_dispsys device node" / "can't match dsi_phy1 device node"）。
- */
 &dispsys_config {
 	pd-others = <&disp_mutex0>, <&mipi_tx_config0>, <&mipi_tx_config0>;
 	pd-names = "side_dispsys", "dsi_phy0", "dsi_phy1";
 };
 
-/* 4) 屏偏压芯片：xaga 用的是 MI_I2C_LCD_BIAS，不是 rt4831a 的 gate-ic-i2c */
 &i2c6 {
 	gate_ic: gate_ic@11 {
-		compatible = "mediatek,MI_I2C_LCD_BIAS";
-		label = "lcd-backlight";
-		pwm_config = <0 1 0 0 0>;
+		compatible = "mediatek,gate-ic-i2c";
+		gate-power-gpios = <&pio 215 0>;
 		reg = <0x11>;
 		id = <6>;
 		status = "okay";
 	};
 };
 
-/*
- * XAGA-PORT: DSI 控制器自己也要挂 DISP 电源域。
- * expdb 里 first_enable 时 DSI_STATE_DGB6-9 全 0 —— 寄存器写进去读不回来，
- * 典型原因就是 DISPSYS 电源域没开。mtk_dsi_probe() 会 pm_runtime_resume_and_get()，
- * 但只有节点带 power-domains 时才会真正拉起 genpd。
- */
-&dsi0 {
-	power-domains = <&scpsys MT6895_POWER_DOMAIN_DISP>;
+&ssusb {
+	maximum-speed = "high-speed";
 };
