@@ -7,6 +7,9 @@ _MODULE_NAME ?= wlan_drv_gen4m_6895
 _CONNAC_VER ?= 2_0
 
 CONN_ALPS_OUT_PATH := $(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/))
+ifeq ($(CONN_ALPS_OUT_PATH),)
+CONN_ALPS_OUT_PATH := $(wildcard $(abspath $(M)/../../..))
+endif
 CONNECTIVITY_OUT_PATH := $(if $(CONN_ALPS_OUT_PATH), $(CONN_ALPS_OUT_PATH), $(CONN_EAP_OUT_PATH))
 
 $(info Default out path=$(CONN_ALPS_OUT_PATH))
