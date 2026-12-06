@@ -130,6 +130,31 @@ jobs:
           python3 kernel/xaga/scripts/mkdtimg.py create -o "$OUT/dtbo.img" --page_size 2048 --version 0 "$OUT/rubens.dtbo"
           ls -la "$OUT"/*.dtb "$OUT"/*.dtbo "$OUT/dtbo.img"
 
+      - name: Build required in-tree GKI modules + external cfg80211
+        run: |
+          source "$PWD/kernel/xaga/scripts/toolchain.sh"
+          OUT="$PWD/out/gki-device"
+          JOBS=$(nproc)
+          # 1) External cfg80211 (required by wlan_drv_gen4m_6895)
+          OUT="$OUT" JOBS="$JOBS" bash kernel/xaga/scripts/build-cfg80211.sh
+          # 2) In-tree GKI modules required by MT6895 normal/recovery boot
+          mkdir -p "$OUT/gki-core-mods"
+          for sub in \
+            drivers/iio/buffer \
+            drivers/gpu/drm \
+            drivers/gpu/drm/display \
+            drivers/net \
+            drivers/net/usb \
+            drivers/usb/serial \
+            net/rfkill \
+            net/bluetooth; do
+            echo "=== Building GKI in-tree subdir: $sub ==="
+            make -C "$PWD/kernel-6.12" O="$OUT" ARCH=arm64 "LLVM=$LLVM" LLVM_IAS=1 \
+              M="$PWD/kernel-6.12/$sub" KBUILD_MODPOST_WARN=1 -j"$JOBS" modules || true
+            find "$PWD/kernel-6.12/$sub" -maxdepth 2 -name "*.ko" -exec cp -f {} "$OUT/gki-core-mods/" \;
+          done
+          ls -la "$OUT/gki-core-mods/" "$OUT/external-cfg80211/"
+
       - name: Build full MT6895 vendor device modules (2 rounds)
         run: |
           OUT="$PWD/out/gki-device" PAR=4 JOBS=4 ROUNDS=2 \
@@ -151,61 +176,71 @@ jobs:
           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
             bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/L11a_fts_spi \
             CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A=m
-          ls -la \
-            kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko \
-            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko \
-            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko
 
-      - name: Build MT6895 external modules (GPU Mali r54, connectivity, NFC, etc.)
+      - name: Build MT6895 external modules (GPU Mali r54, connectivity Wi-Fi/BT, NFC)
         run: |
           OUT="$PWD/out/gki-device" JOBS=$(nproc) \
             bash kernel/xaga/scripts/build-extmodules.sh -j "$(nproc)" || true
           if [ -x kernel/xaga/scripts/build-gpu.sh ]; then
             OUT="$PWD/out/gki-device" JOBS=$(nproc) bash kernel/xaga/scripts/build-gpu.sh || true
           fi
-          echo "=== External .ko count in vendor/ ==="
-          find vendor -name "*.ko" 2>/dev/null | wc -l
+          echo "=== External .ko count in vendor/ + gpu-support ==="
+          find vendor out/gki-device/gpu-support -name "*.ko" 2>/dev/null | wc -l
 
-      - name: Collect full rubens module pool and run coverage summary
+      - name: Collect full stripped rubens module pool, audit coverage & ELF symbols
         run: |
           OUT="$PWD/out/rubens-release"
           POOL="$OUT/modules"
           mkdir -p "$POOL"
-          # Copy all built vendor + external .ko into flat pool (later copies override)
+          # Collect & strip debug info from all built .ko (gki-core, cfg80211, vendor DM, external, gpu-support)
           while IFS= read -r ko; do
-            cp -f "$ko" "$POOL/$(basename "$ko")"
-          done < <(find kernel/kernel_device_modules-6.12 vendor -name "*.ko" 2>/dev/null | sort)
-          # Copy Image, Module.symvers, and rubens load lists
+            base=$(basename "$ko")
+            /usr/lib/llvm-22/bin/llvm-strip --strip-debug "$ko" -o "$POOL/$base"
+          done < <(find \
+            out/gki-device/gki-core-mods \
+            out/gki-device/external-cfg80211 \
+            out/gki-device/gpu-support \
+            kernel/kernel_device_modules-6.12 \
+            vendor \
+            -name "*.ko" 2>/dev/null | sort)
+
           cp -f out/gki-device/arch/arm64/boot/Image "$OUT/Image"
           cp -f out/gki-device/Module.symvers "$OUT/Module.symvers"
           cp -f kernel/rubens/modules-load-normal.txt "$OUT/modules-load-normal.txt"
           cp -f kernel/rubens/modules-load-recovery.txt "$OUT/modules-load-recovery.txt"
-          # Check how many modules from modules-load-normal.txt are present in POOL
-          python3 - "$POOL" "$OUT/modules-load-normal.txt" "$OUT/coverage-report.txt" <<'PY'
+
+          python3 - "$POOL" "$OUT/modules-load-normal.txt" "$OUT/modules-load-recovery.txt" "$OUT/coverage-report.txt" <<'PY'
           import sys
           from pathlib import Path
           pool = Path(sys.argv[1])
-          load_list = [l.strip() for l in Path(sys.argv[2]).read_text().splitlines() if l.strip() and not l.strip().startswith('#')]
           built = {p.name for p in pool.glob('*.ko')}
-          present = [m for m in load_list if m in built]
-          missing = [m for m in load_list if m not in built]
-          rep = []
-          rep.append(f"Total built .ko in pool: {len(built)}")
-          rep.append(f"rubens modules-load-normal.txt: {len(present)}/{len(load_list)} present, {len(missing)} missing")
-          if missing:
-              rep.append("Missing from normal load list:")
-              rep.extend(f"  - {m}" for m in missing)
+          rep = [f"Total stripped .ko in pool: {len(built)}"]
+          for label, path in [("normal", sys.argv[2]), ("recovery", sys.argv[3])]:
+              load_list = [l.strip() for l in Path(path).read_text().splitlines() if l.strip() and not l.strip().startswith('#')]
+              present = [m for m in load_list if m in built]
+              missing = [m for m in load_list if m not in built]
+              rep.append(f"rubens {label} list: {len(present)}/{len(load_list)} present, {len(missing)} missing")
+              if missing:
+                  rep.extend(f"  - {m}" for m in missing)
           txt = "\n".join(rep) + "\n"
-          Path(sys.argv[3]).write_text(txt)
+          Path(sys.argv[4]).write_text(txt)
           print(txt)
           PY
+
+          echo "=== Running audit-modules.py on rubens normal list ==="
+          python3 kernel/xaga/scripts/audit-modules.py \
+            --modules "$POOL" \
+            --symvers "$OUT/Module.symvers" \
+            --load-list "$OUT/modules-load-normal.txt" \
+            2>&1 | tee "$OUT/audit-report.txt" || true
+
           tar --zstd -cf "$OUT/rubens-6.12.58-modules.tar.zst" -C "$OUT" modules
           ls -lh "$OUT"
 
       - name: Upload rubens Milestone 1 release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rubens-6.12.58-milestone1
+          name: rubens-6.12.58-milestone1-full
           retention-days: 14
           path: |
             out/rubens-release/Image
@@ -216,5 +251,6 @@ jobs:
             out/rubens-release/modules-load-normal.txt
             out/rubens-release/modules-load-recovery.txt
             out/rubens-release/coverage-report.txt
+            out/rubens-release/audit-report.txt
             out/rubens-release/rubens-6.12.58-modules.tar.zst
           if-no-files-found: warn
