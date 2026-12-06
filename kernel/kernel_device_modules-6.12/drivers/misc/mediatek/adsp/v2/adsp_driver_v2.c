@@ -12,6 +12,8 @@
 #include "adsp_mbox.h"
 #include "adsp_platform.h"
 #include "adsp_platform_driver.h"
+#include <linux/atomic.h>
+#include <linux/workqueue.h>
 #include "adsp_core.h"
 #include "adsp_clk_audio.h"
 #include "adsp_driver_v2.h"
@@ -208,6 +210,40 @@ static const struct of_device_id adsp_slp_prot_of_ids[] = {
 	{},
 };
 
+static atomic_t adsp_booted = ATOMIC_INIT(0);
+static bool adsp_sys_ready;
+static unsigned int adsp_expected_cores;
+static unsigned int adsp_cores_mask;
+static bool adsp_init_done;
+
+static void adsp_defer_bootup_fn(struct work_struct *work)
+{
+	int ret;
+
+	ret = adsp_system_bootup();
+	if (ret) {
+		pr_warn("[ADSP] deferred adsp_system_bootup fail ret(%d)\n", ret);
+		atomic_set(&adsp_booted, 0);
+	} else {
+		pr_info("[ADSP] deferred adsp_system_bootup success\n");
+	}
+}
+
+static DECLARE_WORK(adsp_defer_bootup_work, adsp_defer_bootup_fn);
+
+static void adsp_try_defer_bootup(void)
+{
+	unsigned int full_mask;
+
+	if (!adsp_init_done || !adsp_sys_ready || adsp_expected_cores == 0)
+		return;
+	full_mask = (1U << adsp_expected_cores) - 1U;
+	if ((adsp_cores_mask & full_mask) != full_mask)
+		return;
+	if (atomic_cmpxchg(&adsp_booted, 0, 1) == 0)
+		schedule_work(&adsp_defer_bootup_work);
+}
+
 static int adspsys_drv_probe(struct platform_device *pdev)
 {
 	int ret = 0;
@@ -332,6 +368,11 @@ static int adspsys_drv_probe(struct platform_device *pdev)
 
 	switch_adsp_power(true);
 
+	adsp_expected_cores = adspsys->num_cores;
+	smp_wmb();
+	adsp_sys_ready = true;
+	adsp_try_defer_bootup();
+
 	pr_info("%s, success\n", __func__);
 ERROR:
 	return ret;
@@ -345,6 +386,9 @@ static void adspsys_drv_remove(struct platform_device *pdev)
 static int adsp_core_drv_probe(struct platform_device *pdev)
 {
 	int ret = 0;
+
+	if (!adsp_sys_ready)
+		return -EPROBE_DEFER;
 	struct resource *res;
 	struct device *dev = &pdev->dev;
 	struct adsp_priv *pdata;
@@ -424,6 +468,8 @@ static int adsp_core_drv_probe(struct platform_device *pdev)
 
 	/* add to adsp_core list */
 	register_adsp_core(pdata);
+	adsp_cores_mask |= BIT(pdata->id);
+	adsp_try_defer_bootup();
 
 	pr_info("%s, id:%d success\n", __func__, pdata->id);
 	return ret;
@@ -597,12 +643,23 @@ static int __init platform_adsp_init(void)
 
 	register_3way_semaphore_notifier(&adsp_semaphore_init_notifier);
 
-	adsp_system_bootup();
+	adsp_init_done = true;
+	if (adsp_sys_ready && adsp_expected_cores > 0 &&
+	    (adsp_cores_mask & ((1U << adsp_expected_cores) - 1U)) ==
+	    ((1U << adsp_expected_cores) - 1U)) {
+		if (atomic_cmpxchg(&adsp_booted, 0, 1) == 0) {
+			if (adsp_system_bootup())
+				atomic_set(&adsp_booted, 0);
+		}
+	} else {
+		pr_info("[ADSP] deferring adsp_system_bootup until adspsys and cores probe\n");
+	}
 	return 0;
 }
 
 static void __exit platform_adsp_exit(void)
 {
+	cancel_work_sync(&adsp_defer_bootup_work);
 	unregister_3way_semaphore_notifier(&adsp_semaphore_init_notifier);
 	platform_unregister_drivers(drivers, ARRAY_SIZE(drivers));
 	pr_info("[ADSP] platform-adsp Exit.\n");
