@@ -33,7 +33,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out/m1
-          gh run download "${{ inputs.source_run_id }}"             --repo "${{ github.repository }}"             -n rubens-6.12.58-milestone1-full             -D out/m1
+          gh run download "${{ inputs.source_run_id }}" \
+            --repo "${{ github.repository }}" \
+            -n rubens-6.12.58-milestone1-full \
+            -D out/m1
           tar --zstd -xf out/m1/rubens-6.12.58-modules.tar.zst -C out/m1
           ls -la out/m1
           echo "Total .ko: $(find out/m1/modules -name '*.ko' | wc -l)"
@@ -48,30 +51,33 @@ jobs:
           lines = [l.strip() for l in Path(sys.argv[2]).read_text().splitlines() if l.strip() and not l.strip().startswith('#')]
           kept = [l for l in lines if l in pool]
           dropped = [l for l in lines if l not in pool]
-          Path(sys.argv[3]).write_text('
-'.join(kept) + '
-')
+          Path(sys.argv[3]).write_text("\n".join(kept) + "\n")
           print(f"Normal load list: {len(kept)} kept, {len(dropped)} dropped ({dropped})")
           PY
           cp out/m1/modules-load-recovery.txt out/staged/modules.load.recovery
 
-          # Ensure llvm-nm is in PATH
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           command -v llvm-nm || sudo ln -sfn "$(command -v llvm-nm-18 || command -v nm)" /usr/local/bin/llvm-nm
 
           echo "=== [1/2] Strict audit: ALL modules in pool (normal load order) ==="
-          python3 kernel/xaga/scripts/audit-modules.py             out/m1/modules out/m1/Module.symvers             --load-order out/staged/modules.load             --report out/staged/audit-normal.json             2>&1 | tee out/staged/audit-normal.txt || true
+          python3 kernel/xaga/scripts/audit-modules.py \
+            out/m1/modules out/m1/Module.symvers \
+            --load-order out/staged/modules.load \
+            --report out/staged/audit-normal.json \
+            2>&1 | tee out/staged/audit-normal.txt || true
 
           echo "=== [2/2] Strict audit: recovery load order ==="
-          python3 kernel/xaga/scripts/audit-modules.py             out/m1/modules out/m1/Module.symvers             --load-order out/staged/modules.load.recovery             --report out/staged/audit-recovery.json             2>&1 | tee out/staged/audit-recovery.txt || true
+          python3 kernel/xaga/scripts/audit-modules.py \
+            out/m1/modules out/m1/Module.symvers \
+            --load-order out/staged/modules.load.recovery \
+            --report out/staged/audit-recovery.json \
+            2>&1 | tee out/staged/audit-recovery.txt || true
 
       - name: Stage vendor_boot lib/modules (depmod) and build EROFS vendor_dlkm.img
         run: |
-          # Determine exact kernel release from vermagic of panel-l11a or mtk_wdt
           KREL=$(/usr/sbin/modinfo -F vermagic out/m1/modules/panel-l11a-38-0a-0a-dsc-cmd.ko | awk '{print $1}')
           echo "Detected kernel release: $KREL"
 
-          # Stage-1 (vendor_boot): all modules listed in modules.load UNION modules.load.recovery
           S1_ROOT="$PWD/out/staged/s1_depmod"
           S1_MODS="$S1_ROOT/lib/modules/$KREL"
           mkdir -p "$S1_MODS"
@@ -80,26 +86,26 @@ jobs:
           done
           /usr/sbin/depmod -b "$S1_ROOT" "$KREL"
 
-          # Prepare flat vendor_boot/lib/modules dir (matching Android vendor_boot convention)
           VB_MODS="$PWD/out/staged/vb_modules"
           mkdir -p "$VB_MODS"
           cp -f "$S1_MODS"/*.ko "$VB_MODS/"
           cp -f out/staged/modules.load "$VB_MODS/modules.load"
           cp -f out/staged/modules.load.recovery "$VB_MODS/modules.load.recovery"
-          # Rewrite modules.dep paths to /lib/modules/<name>.ko (Android init convention)
-          sed -E 's#(^| )([^ /]+\.ko)#/lib/modules/#g' "$S1_MODS/modules.dep" > "$VB_MODS/modules.dep"
+          sed -E 's#(^| )([^ /]+\.ko)#\1/lib/modules/\2#g' "$S1_MODS/modules.dep" > "$VB_MODS/modules.dep"
           cp -f "$S1_MODS/modules.alias" "$VB_MODS/modules.alias"
           cp -f "$S1_MODS/modules.softdep" "$VB_MODS/modules.softdep"
           echo "vendor_boot stage-1 .ko count: $(find "$VB_MODS" -name '*.ko' | wc -l)"
           du -sh "$VB_MODS"
 
-          # Audit ONLY stage-1 modules to ensure stage-1 is 100% self-contained!
           echo "=== [3/3] Strict audit: Stage-1 vendor_boot self-contained check ==="
-          python3 kernel/xaga/scripts/audit-modules.py             "$VB_MODS" out/m1/Module.symvers             --load-order "$VB_MODS/modules.load"             --report out/staged/audit-stage1.json             2>&1 | tee out/staged/audit-stage1.txt || true
+          python3 kernel/xaga/scripts/audit-modules.py \
+            "$VB_MODS" out/m1/Module.symvers \
+            --load-order "$VB_MODS/modules.load" \
+            --report out/staged/audit-stage1.json \
+            2>&1 | tee out/staged/audit-stage1.txt || true
 
           tar -czf out/staged/stage1-vb-modules.tar.gz -C "$VB_MODS" .
 
-          # Stage-2 (vendor_dlkm.img EROFS): minimal clean lib/modules (no duplicate stage-1 .ko)
           VD_ROOT="$PWD/out/staged/vd_root"
           mkdir -p "$VD_ROOT/lib/modules"
           : > "$VD_ROOT/lib/modules/modules.load"
