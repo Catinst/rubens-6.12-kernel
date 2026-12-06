@@ -165,20 +165,24 @@ int consys_plt_pmic_common_power_ctrl_mt6895(unsigned int enable,
 			return 0;
 
 		/* set PMIC VRFIO18 LDO 1.7V */
-		regulator_set_voltage(reg_VRFIO18, 1700000, 1700000);
-		/* set PMIC VRFIO18 LDO SW_OP_EN = 1, SW_EN = 1, SW_LP = 0 (SW ON) */
-		regulator_set_mode(reg_VRFIO18, REGULATOR_MODE_NORMAL); /* SW_LP = 0 */
-		ret = regulator_enable(reg_VRFIO18); /* SW_EN = 1 */
-		if (ret)
-			pr_notice("Enable VRFIO18 fail. ret=%d\n", ret);
+		if (!IS_ERR_OR_NULL(reg_VRFIO18)) {
+			regulator_set_voltage(reg_VRFIO18, 1700000, 1700000);
+			/* set PMIC VRFIO18 LDO SW_OP_EN = 1, SW_EN = 1, SW_LP = 0 (SW ON) */
+			regulator_set_mode(reg_VRFIO18, REGULATOR_MODE_NORMAL); /* SW_LP = 0 */
+			ret = regulator_enable(reg_VRFIO18); /* SW_EN = 1 */
+			if (ret)
+				pr_notice("Enable VRFIO18 fail. ret=%d\n", ret);
+		}
 
 		/* set PMIC VCN13 LDO 1.35V @Normal mode; 0.95V @LPM */
 		/* no need for LPM because 0.95V is default setting. */
-		regulator_set_voltage(reg_VCN13, 1350000, 1350000);
-		regulator_set_mode(reg_VCN13, REGULATOR_MODE_NORMAL); /* SW_LP = 0 */
-		ret = regulator_enable(reg_VCN13); /* SW_EN = 1 */
-		if (ret)
-			pr_notice("Enable VCN13 fail. ret=%d\n", ret);
+		if (!IS_ERR_OR_NULL(reg_VCN13)) {
+			regulator_set_voltage(reg_VCN13, 1350000, 1350000);
+			regulator_set_mode(reg_VCN13, REGULATOR_MODE_NORMAL); /* SW_LP = 0 */
+			ret = regulator_enable(reg_VCN13); /* SW_EN = 1 */
+			if (ret)
+				pr_notice("Enable VCN13 fail. ret=%d\n", ret);
+		}
 	} else {
 		if (next_status != 0)
 			return 0;
@@ -190,18 +194,22 @@ int consys_plt_pmic_common_power_ctrl_mt6895(unsigned int enable,
 		/* Add 1ms sleep to delay make sure that VCN13/18 would be turned off later then VCN33. */
 		msleep(1);
 		/* set PMIC VCN13 LDO SW_EN = 0, SW_LP =0 (sw disable) */
-		regulator_set_mode(reg_VCN13, REGULATOR_MODE_NORMAL);
-		ret = regulator_disable(reg_VCN13);
-		if (ret)
-			pr_notice("%s regulator_disable err: %d", __func__, ret);
+		if (!IS_ERR_OR_NULL(reg_VCN13)) {
+			regulator_set_mode(reg_VCN13, REGULATOR_MODE_NORMAL);
+			ret = regulator_disable(reg_VCN13);
+			if (ret)
+				pr_notice("%s regulator_disable err: %d", __func__, ret);
+		}
 
 		/* set PMIC VRFIO18 LDO SW_EN = 0, SW_LP =0 (sw disable) */
-		regulator_set_mode(reg_VRFIO18, REGULATOR_MODE_NORMAL);
-		sleep_mode = consys_get_sleep_mode_mt6895();
-		if (sleep_mode == 1) {
-			ret = regulator_disable(reg_VRFIO18);
-			if (ret)
-				pr_notice("%s regulator_disable err:%d", __func__, ret);
+		if (!IS_ERR_OR_NULL(reg_VRFIO18)) {
+			regulator_set_mode(reg_VRFIO18, REGULATOR_MODE_NORMAL);
+			sleep_mode = consys_get_sleep_mode_mt6895();
+			if (sleep_mode == 1) {
+				ret = regulator_disable(reg_VRFIO18);
+				if (ret)
+					pr_notice("%s regulator_disable err:%d", __func__, ret);
+			}
 		}
 
 		/* Set buckboost to 3.45V (for VCN33_1 & VCN33_2) */
