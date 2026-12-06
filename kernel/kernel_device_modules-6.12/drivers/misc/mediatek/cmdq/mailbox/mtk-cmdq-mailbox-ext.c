@@ -464,10 +464,16 @@ unsigned long long cmdq_get_hw_flags(void *chan, enum CMDQ_HW_FLAGS type)
 {
 	struct cmdq *cmdq;
 
-	if (!chan)
+	if (IS_ERR_OR_NULL(chan)) {
 		cmdq = g_cmdq[0];
-	else
-		cmdq = container_of(((struct mbox_chan *)chan)->mbox, typeof(*cmdq), mbox);
+	} else {
+		struct mbox_chan *mchan = (struct mbox_chan *)chan;
+		if (IS_ERR_OR_NULL(mchan->mbox))
+			return 0;
+		cmdq = container_of(mchan->mbox, typeof(*cmdq), mbox);
+	}
+	if (IS_ERR_OR_NULL(cmdq))
+		return 0;
 
 	switch (type) {
 	case APPEND_BY_EVENT:
