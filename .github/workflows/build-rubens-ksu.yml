@@ -20,40 +20,44 @@ jobs:
       - name: Install build deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev python3 zstd
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev python3 zstd kmod
 
       - name: Restore LLVM 22.1.8 cache
         uses: actions/cache/restore@v4
         with:
-          path: /opt/llvm-22.1.8
+          path: /tmp/llvm-22.1.8
           key: llvm-22.1.8-linux-x64-v1
 
       - name: Restore pahole 1.28 cache
         uses: actions/cache/restore@v4
         with:
-          path: /opt/pahole-1.28
+          path: /tmp/pahole-1.28
           key: pahole-1.28-ubuntu2404-v1
 
       - name: Restore gki-device-6.12.58-kmi6-v1 cache
         uses: actions/cache/restore@v4
         with:
-          path: out/gki-device
+          path: /tmp/gki-device-cache
           key: gki-device-6.12.58-kmi6-v1
 
-      - name: Shallow checkout ACK android16-6.12-2025-12_r1
+      - name: Unpack gki-device & shallow checkout ACK 67fe3c9df146
         run: |
-          mkdir -p /tmp/ack-6.12
-          git -C /tmp/ack-6.12 init -q
-          git -C /tmp/ack-6.12 remote add origin https://android.googlesource.com/kernel/common
-          git -C /tmp/ack-6.12 fetch --depth=1 origin refs/tags/android16-6.12-2025-12_r1
-          git -C /tmp/ack-6.12 checkout -q FETCH_HEAD
+          set -euo pipefail
+          mkdir -p out kernel-6.12
+          tar -xf /tmp/gki-device-cache/gki-device.tar.zst -C out --zstd
+          git -C kernel-6.12 init -q
+          git -C kernel-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C kernel-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
+          git -C kernel-6.12 checkout -q FETCH_HEAD
+          ln -sfn "$PWD/kernel-6.12" "$PWD/kernel/kernel-6.12"
+          ls -la out/gki-device/Module.symvers out/gki-device/include/config/auto.conf
 
       - name: Clone KernelSU and build kernelsu.ko LKM
         run: |
           set -euo pipefail
-          export PATH="/opt/llvm-22.1.8/bin:/opt/pahole-1.28/bin:$PATH"
+          export PATH="/tmp/llvm-22.1.8/bin:/tmp/pahole-1.28/bin:$PATH"
           git clone --depth=50 https://github.com/tiann/KernelSU.git /tmp/KernelSU
-          make -C /tmp/ack-6.12 O="$PWD/out/gki-device" \
+          make -C "$PWD/kernel-6.12" O="$PWD/out/gki-device" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
             M=/tmp/KernelSU/kernel CONFIG_KSU=m \
             -j"$(nproc)" modules
