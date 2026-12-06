@@ -34,7 +34,7 @@
 #endif
 #ifdef CONFIG_MI_DISP
 #include "../mediatek/mediatek_v2/mi_disp/mi_panel_ext.h"
-#include "mi_dsi_panel.h"
+#include "../mediatek/mediatek_v2/mi_disp/mi_dsi_panel.h"
 #else
 #ifndef DOZE_TO_NORMAL
 #define DOZE_TO_NORMAL 0

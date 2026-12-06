@@ -6,7 +6,7 @@ on:
       stage:
         description: "Build stage to run"
         required: true
-        default: "gki-device"
+        default: "rubens-drivers"
         type: choice
         options:
           - gki-reference
@@ -48,15 +48,25 @@ jobs:
           fi
           ls -la /usr/lib/x86_64-linux-gnu/libclang-19.so.1
 
+      - name: Cache pahole v1.28
+        id: cache-pahole
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pahole-1.28
+          key: pahole-1.28-ubuntu2404-v1
+
       - name: Install pahole v1.28 (fix 6.12 BTF 4096 per-CPU var limit)
         run: |
-          git clone --depth=1 --branch v1.28 --recurse-submodules --shallow-submodules \
-            https://github.com/acmel/dwarves.git /tmp/dwarves
-          cmake -S /tmp/dwarves -B /tmp/dwarves/build -G Ninja \
-            -D__LIB=lib -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
-          ninja -C /tmp/dwarves/build
-          sudo ninja -C /tmp/dwarves/build install
-          rm -rf /tmp/dwarves
+          if [ ! -x /tmp/pahole-1.28/bin/pahole ]; then
+            git clone --depth=1 --branch v1.28 --recurse-submodules --shallow-submodules \
+              https://github.com/acmel/dwarves.git /tmp/dwarves
+            cmake -S /tmp/dwarves -B /tmp/dwarves/build -G Ninja \
+              -D__LIB=lib -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=/tmp/pahole-1.28
+            ninja -C /tmp/dwarves/build
+            ninja -C /tmp/dwarves/build install
+            rm -rf /tmp/dwarves
+          fi
+          sudo ln -sfn /tmp/pahole-1.28/bin/pahole /usr/local/bin/pahole
           which pahole
           pahole --version
 
@@ -97,7 +107,23 @@ jobs:
           python3 kernel/xaga/scripts/setup-gki-host-tools.py
           ./out/host-tools/bin/bindgen --version
 
+      - name: Cache prebuilt GKI device tree (for fast module iteration)
+        id: cache-gki-device
+        if: ${{ inputs.stage == 'rubens-drivers' }}
+        uses: actions/cache@v4
+        with:
+          path: /tmp/gki-device-cache
+          key: gki-device-6.12.58-kmi6-v1
+
+      - name: Restore cached GKI device output if available
+        if: ${{ inputs.stage == 'rubens-drivers' && steps.cache-gki-device.outputs.cache-hit == 'true' }}
+        run: |
+          mkdir -p out
+          tar -xf /tmp/gki-device-cache/gki-device.tar.zst -C out --zstd
+          ls -la out/gki-device/Module.symvers out/gki-device/.xaga-gki-tools out/gki-device/arch/arm64/boot/Image
+
       - name: Build GKI reference kernel + STG ABI check
+        if: ${{ inputs.stage != 'rubens-drivers' || steps.cache-gki-device.outputs.cache-hit != 'true' }}
         run: |
           JOBS=$(nproc)
           bash kernel/xaga/scripts/gki-reference.sh config
@@ -105,29 +131,75 @@ jobs:
           python3 kernel/xaga/scripts/gki-abi-check.py
 
       - name: Build GKI device kernel + Core CRC & STG ABI check
-        if: ${{ inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers' }}
+        if: ${{ (inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers') && steps.cache-gki-device.outputs.cache-hit != 'true' }}
         run: |
           JOBS=$(nproc)
           JOBS="$JOBS" bash kernel/xaga/scripts/gki-device-build.sh
           python3 kernel/xaga/scripts/gki-abi-check.py --out out/gki-device
+
+      - name: Save GKI device cache archive for fast future driver builds
+        if: ${{ inputs.stage == 'rubens-drivers' && steps.cache-gki-device.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p /tmp/gki-device-cache
+          tar --zstd -cf /tmp/gki-device-cache/gki-device.tar.zst -C out \
+            gki-device/.config \
+            gki-device/.xaga-gki-tools \
+            gki-device/Module.symvers \
+            gki-device/Makefile \
+            gki-device/include \
+            gki-device/scripts \
+            gki-device/arch/arm64/include \
+            gki-device/arch/arm64/boot/Image \
+            gki-device/core-config-differences.json \
+            gki-device/core-crc-audit.json
+          ls -lh /tmp/gki-device-cache/gki-device.tar.zst
+
+      - name: Persist GKI device cache immediately (before driver build)
+        if: ${{ inputs.stage == 'rubens-drivers' && steps.cache-gki-device.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/gki-device-cache
+          key: gki-device-6.12.58-kmi6-v1
 
       - name: Build rubens-specific 6.12 drivers (panel-l11a, xiaomi_touch, fts_touch_spi)
         if: ${{ inputs.stage == 'rubens-drivers' }}
         run: |
           JOBS=$(nproc)
           ln -sfn "$PWD/kernel-6.12" "$PWD/kernel/kernel-6.12"
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel             CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m             MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko ||           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko             bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel             CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/xiaomi_touch             CONFIG_XIAOMI_TOUCH=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/L11a_fts_spi             CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A=m
-          ls -la             kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko             kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko             kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko
+          if [ -f kernel/xaga/scripts/make-vendor-incdir.py ]; then
+            python3 kernel/xaga/scripts/make-vendor-incdir.py "$PWD/out/gki-device/vendor-inc" || true
+          fi
+          FAIL=0
+          echo "=== [1/3] Building panel-l11a-38-0a-0a-dsc-cmd.ko ==="
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel \
+            CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m || FAIL=1
+
+          echo "=== [2/3] Building xiaomi_touch.ko ==="
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/xiaomi_touch \
+            CONFIG_XIAOMI_TOUCH=m || FAIL=1
+
+          echo "=== [3/3] Building fts_touch_spi.ko ==="
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/L11a_fts_spi \
+            CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A=m || FAIL=1
+
+          ls -la \
+            kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko \
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko \
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko || true
+          exit "$FAIL"
 
       - name: Upload build summary & Image artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gki-6.12.58-${{ inputs.stage }}
           retention-days: 7
           path: |
-            out/gki-reference/arch/arm64/boot/Image
+            out/gki-device/arch/arm64/boot/Image
             out/gki-device/core-config-differences.json
             out/gki-device/core-crc-audit.json
             kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko
