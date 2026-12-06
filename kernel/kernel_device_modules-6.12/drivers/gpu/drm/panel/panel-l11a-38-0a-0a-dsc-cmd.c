@@ -1475,7 +1475,7 @@ static int panel_get_panel_info(struct drm_panel *panel, char *buf)
 	return count;
 }
 
-static void panel_set_dc_backlight(struct drm_panel *panel, int brightness)
+static void __maybe_unused panel_set_dc_backlight(struct drm_panel *panel, int brightness)
 {
 	int ret;
 	char brightness_cmd0[] = {0x51, 0x00, 0x00};
@@ -1726,7 +1726,7 @@ static void panel_set_dc(struct drm_panel *panel, bool enable)
 	pr_info("%s: dc backlight %s\n", __func__, enable ? "enabled" : "disabled");
 }
 
-static void panel_set_dc_threshold(struct drm_panel *panel, int dc_threshold)
+static void __maybe_unused panel_set_dc_threshold(struct drm_panel *panel, int dc_threshold)
 {
 	if (!panel) {
 		pr_err("%s; panel is NULL\n", __func__);
@@ -1738,7 +1738,7 @@ static void panel_set_dc_threshold(struct drm_panel *panel, int dc_threshold)
 	pr_info("%s: gDcThreshold = %d\n", __func__, gDcThreshold);
 }
 
-static bool panel_get_dc(struct drm_panel *panel)
+static bool __maybe_unused panel_get_dc(struct drm_panel *panel)
 {
 	struct l11a_lcm *ctx;
 
@@ -1751,7 +1751,7 @@ static bool panel_get_dc(struct drm_panel *panel)
 	return ctx->dc_status;
 }
 
-static int panel_set_dc_crc(struct drm_panel *panel, int hw_brightness_evel,
+static int __maybe_unused panel_set_dc_crc(struct drm_panel *panel, int hw_brightness_evel,
 	int crc_coef0, int crc_coef1)
 {
 	struct l11a_lcm *ctx;
@@ -1853,7 +1853,7 @@ err:
 	return ret;
 }
 
-static int panel_set_dc_crc_bl_pack(struct drm_panel *panel, int hw_brightness_evel,
+static int __maybe_unused panel_set_dc_crc_bl_pack(struct drm_panel *panel, int hw_brightness_evel,
 	int crc_coef0, int crc_coef1)
 {
 	struct l11a_lcm *ctx;
@@ -1957,7 +1957,7 @@ err:
 	return ret;
 }
 
-static int panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
+static int __maybe_unused panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
 {
 	struct l11a_lcm *ctx;
 	int ret = 0;
@@ -2042,7 +2042,7 @@ err:
 	return ret;
 }
 
-static int panel_set_dc_crc_off(struct drm_panel *panel)
+static int __maybe_unused panel_set_dc_crc_off(struct drm_panel *panel)
 {
 	struct l11a_lcm *ctx;
 	int ret = 0;
