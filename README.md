@@ -1,3 +1,43 @@
+# Redmi K50 (`rubens` / MT6895) Linux 6.12.58 GKI 内核移植
+
+> 更新日期：2026-12-07｜基于上游 [`BkaNeko/xaga-6.12-kernel`](https://github.com/BkaNeko/xaga-6.12-kernel)（官方 ACK `android16-6.12-2025-12_r1` / Linux **6.12.58** / KMI 6）
+> 实机验证环境：Redmi K50（`rubens` / `22041211AC` / MT6895）、HyperOS 2（`OS2.0.208.0.VNNCNXM` Android 15）、`SELinux Enforcing`、内核版本 `6.12.58-android15-6-Snow-g67fe3c9df146-4k+`、模块覆盖率 **219 / 219（100%）**
+
+## 实机功能状态总览
+
+### ✅ 已修复并实机验证通过
+
+| 模块 / 功能 | 状态 | 关键修复说明 |
+|---|---|---|
+| **冷启动进桌面** | ✅ 正常 | `sys.boot_completed=1`，`SELinux Enforcing`；`uname` 改为 `-android15-` 修复 Android 15 `libvintf` 软重启；升级 KernelSU Manager (`32750`) 实现冷启动自动挂载 Mali r54p1（vk1.3） |
+| **三星 2K 120Hz OLED 显示** | ✅ 正常 | 移植 `panel-l11a-38-0a-0a-dsc-cmd`；修复 `mtk_dsi.c` `DSI_PHY_LCPAT = 0x55`（消除紫白雪花/竖缝/半屏黑）、LK handoff `EXT_TE_EN` 与 `mtk_disp_dsc.c` 参数对齐；`mtk-scpsys-mt6895` 前置加载保障 `/dev/dri/card0` 稳定就绪 |
+| **背景模糊 / 半透明遮罩** | ✅ 正常 | 在 `mtk_drm_plane.c` 补回 5.10 兼容属性 `PLANE_PROP_ALPHA_CON` / `PLANE_PROP_PLANE_ALPHA` 并映射至标准 `plane->alpha`，修复控制中心模糊与弹窗变纯黑 |
+| **触控（ST FTS SPI）** | ✅ 正常 | 移植 `L11a_fts_spi`（`fts_touch_spi.ko`）与 `xiaomi_touch.ko` 至 6.12 |
+| **GPU（Mali-G610 MC6）** | ✅ 正常 | Mali r54p1（OpenGL ES 3.2 / Vulkan 1.3）通过 KernelSU `post-fs-data` overlay 自动挂载 |
+| **外放声音 / ADSP** | ✅ 正常 | `adsp_driver_v2.c` 补充 deferred-probe 顺序保证与自动触发 `adsp_system_bootup()`，配合 `scpsys` 前置加载正常生成 `/dev/adsp*`，`audioserver` 与双 `tfa9874` 正常工作 |
+| **音量上下键 & 电源键** | ✅ 正常 | 补入 `mtk-kpd.ko`（`1c00e000.kp`）修复音量下键失效 |
+| **Wi-Fi / 个人热点** | ✅ 正常 | 修复 `wlan/adaptor/Makefile`、`wlan/core/gen4m/Makefile` 路径及 `vendor-symbols.py` 排除 MT6895 不用的 `connac3x/1x` 符号冲突，219/219 出齐 `wmt_chrdev_wifi_connac2.ko` + `wlan_drv_gen4m_6895.ko`；`conninfra` `mt6895_pmic.c` 补齐 NULL regulator 保护 |
+| **蓝牙 / 基带 / GPS** | ✅ 正常 | 随 `conninfra`、`bt_drv_6895` 与 `scpsys` 前置加载一并恢复正常 |
+| **NFC** | ✅ 正常 | 系统开关可正常打开 |
+| **线性马达震动** | ✅ 正常 | 已恢复正常力度与线性触感 |
+| **KernelSU LKM** | ✅ 正常 | 配套外置 `kernelsu.ko`（`32748`）+ Manager `32750` 工作正常 |
+
+### ❌ 尚未修复 / 已知问题
+
+| 模块 / 问题 | 当前状态 | 已知线索 / 待办方向 |
+|---|---|---|
+| **充电图标 / 电池状态** | ❌ 未修复 | 插电不显示充电图标（日志见 `[XMCHG_NFG1000B] failed to get batt_psy`，待排查 `mt6375_charger` / 双 `sc8551` / `bq28z610` `batt_psy` 链路） |
+| **屏幕色彩模式** | ❌ 未修复 | 原色 / 生动 / 鲜艳三档切换无效（6.12 移除了 5.10 的 26 个联发科 PQ DRM IOCTL，需在 `mediatek-drm` 做兼容桥接） |
+| **指纹** | ❌ 未修复 | 不可用（待排查 `gf_spi_tee.ko` / `spi3.0` 驱动与加载清单） |
+| **相机** | ❌ 未修复 | 不可用（仓库已含 `vendor/mediatek/kernel_modules/mtkcam`，待适配 K50 四摄 `imx582`/`imx596`/`s5k4h7`/`gc02m1` 及 `dw9800v`/`wl2868c`/`fan53870`） |
+| **ADB 重启进 Fastboot** | ❌ 未修复 | 6.12 下执行 `adb reboot bootloader` 无法进入 Fastboot，目前只能通过物理按键（电源 + 音量下）进入 |
+| **传感器** | ❓ 待测 | 尚未逐项实测 |
+
+---
+
+<details>
+<summary>展开查看原上游 xaga-6.12-kernel README 说明</summary>
+
 # xaga 内核 6.12 移植（Redmi Note 11T Pro / MT6895）
 
 ## 2026-12-04：GKI 从零重建
@@ -286,3 +326,5 @@ fixup 都能在基座 `__symbols__` 中解析（**未解析 0 个**）。
 - 上游来源、版权归属与本仓库的衍生作品性质：见 [`NOTICE`](NOTICE)。
 
 本项目与小米、MediaTek、Google 无隶属关系，相关商标归各自权利人所有。
+
+</details>
