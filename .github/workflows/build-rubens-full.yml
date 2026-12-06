@@ -1,0 +1,220 @@
+name: Build rubens 6.12.58 Full Module Pool & Artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-rubens-full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Free disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout rubens-6.12-kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host build dependencies, libclang-19, kmod, pyelftools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev cmake ninja-build \
+            cpio lz4 zstd kmod device-tree-compiler python3 python3-pip python3-elftools \
+            git curl xz-utils pkg-config rsync wget lsb-release software-properties-common gnupg
+          if ! sudo apt-get install -y libclang-19-dev; then
+            wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+            echo "deb http://apt.llvm.org/$(lsb_release -cs)/ llvm-toolchain-$(lsb_release -cs)-19 main" | sudo tee /etc/apt/sources.list.d/llvm-19.list
+            sudo apt-get update
+            sudo apt-get install -y libclang-19-dev
+          fi
+
+      - name: Restore cached pahole v1.28
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pahole-1.28
+          key: pahole-1.28-ubuntu2404-v1
+
+      - name: Ensure pahole v1.28
+        run: |
+          if [ ! -x /tmp/pahole-1.28/bin/pahole ]; then
+            git clone --depth=1 --branch v1.28 --recurse-submodules --shallow-submodules \
+              https://github.com/acmel/dwarves.git /tmp/dwarves
+            cmake -S /tmp/dwarves -B /tmp/dwarves/build -G Ninja \
+              -D__LIB=lib -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=/tmp/pahole-1.28
+            ninja -C /tmp/dwarves/build
+            ninja -C /tmp/dwarves/build install
+            rm -rf /tmp/dwarves
+          fi
+          sudo ln -sfn /tmp/pahole-1.28/bin/pahole /usr/local/bin/pahole
+          pahole --version
+
+      - name: Restore cached LLVM 22.1.8
+        uses: actions/cache@v4
+        with:
+          path: /tmp/llvm-22.1.8
+          key: llvm-22.1.8-linux-x64-v1
+
+      - name: Ensure LLVM/Clang 22.1.8
+        run: |
+          if [ ! -x /tmp/llvm-22.1.8/bin/clang ]; then
+            mkdir -p /tmp/llvm-22.1.8
+            curl -fSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-Linux-X64.tar.xz" \
+              | tar -xJ --strip-components=1 -C /tmp/llvm-22.1.8
+          fi
+          sudo ln -sfn /tmp/llvm-22.1.8 /usr/lib/llvm-22
+          /usr/lib/llvm-22/bin/clang --version | head -2
+
+      - name: Install Rust 1.82.0 + rust-src
+        run: |
+          rustup toolchain install 1.82.0 --profile minimal --component rust-src
+
+      - name: Checkout official ACK android16-6.12-2025-12_r1
+        run: |
+          mkdir -p kernel-6.12
+          git -C kernel-6.12 init
+          git -C kernel-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C kernel-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
+          git -C kernel-6.12 checkout FETCH_HEAD
+          ln -sfn "$PWD/kernel-6.12" "$PWD/kernel/kernel-6.12"
+
+      - name: Fetch pinned AOSP host tools (bindgen + stg)
+        run: |
+          python3 kernel/xaga/scripts/setup-gki-host-tools.py
+
+      - name: Restore cached GKI device output
+        id: cache-gki-device
+        uses: actions/cache@v4
+        with:
+          path: /tmp/gki-device-cache
+          key: gki-device-6.12.58-kmi6-v1
+
+      - name: Unpack GKI device output (or build if cache miss)
+        run: |
+          if [ "${{ steps.cache-gki-device.outputs.cache-hit }}" = "true" ]; then
+            mkdir -p out
+            tar -xf /tmp/gki-device-cache/gki-device.tar.zst -C out --zstd
+          else
+            JOBS=$(nproc)
+            bash kernel/xaga/scripts/gki-reference.sh config
+            JOBS="$JOBS" bash kernel/xaga/scripts/gki-reference.sh build
+            JOBS="$JOBS" bash kernel/xaga/scripts/gki-device-build.sh
+          fi
+          ls -la out/gki-device/Module.symvers out/gki-device/arch/arm64/boot/Image
+
+      - name: Build xiaomi_mt6895_common.dtb, rubens.dtbo, and dtbo.img
+        run: |
+          WS="$PWD"
+          KERNEL="$WS/kernel-6.12"
+          DM="$WS/kernel/kernel_device_modules-6.12"
+          DTS="$WS/kernel/xaga/dtbo/mediatek"
+          OUT="$WS/out/rubens-release"
+          mkdir -p "$OUT"
+          CPP_FLAGS=(-E -nostdinc -undef -D__DTS__ -x assembler-with-cpp
+            -I"$DM/include" -I"$KERNEL/include" -I"$KERNEL/include/dt-bindings/pinctrl"
+            -I"$DTS" -I"$WS/kernel/xaga/dtbo")
+          /usr/lib/llvm-22/bin/clang "${CPP_FLAGS[@]}" -o "$OUT/base.dts" "$DTS/xiaomi_mt6895_common.dts"
+          dtc -@ -I dts -O dtb -o "$OUT/xiaomi_mt6895_common.dtb" "$OUT/base.dts"
+          /usr/lib/llvm-22/bin/clang "${CPP_FLAGS[@]}" -o "$OUT/rubens.dts.tmp" "$DTS/rubens.dts"
+          dtc -@ -I dts -O dtb -o "$OUT/rubens.dtbo" "$OUT/rubens.dts.tmp"
+          rm -f "$OUT/base.dts" "$OUT/rubens.dts.tmp"
+          fdtoverlay -i "$OUT/xiaomi_mt6895_common.dtb" -o "$OUT/rubens_merged.dtb" "$OUT/rubens.dtbo"
+          python3 kernel/xaga/scripts/mkdtimg.py create -o "$OUT/dtbo.img" --page_size 2048 --version 0 "$OUT/rubens.dtbo"
+          ls -la "$OUT"/*.dtb "$OUT"/*.dtbo "$OUT/dtbo.img"
+
+      - name: Build full MT6895 vendor device modules (2 rounds)
+        run: |
+          OUT="$PWD/out/gki-device" PAR=4 JOBS=4 ROUNDS=2 \
+            bash kernel/xaga/scripts/build-vendor.sh || true
+          echo "=== Vendor .ko count in kernel_device_modules-6.12 ==="
+          find kernel/kernel_device_modules-6.12 -name "*.ko" | wc -l
+
+      - name: Build rubens-specific modules against full vendor Module.symvers
+        run: |
+          JOBS=$(nproc)
+          python3 kernel/xaga/scripts/make-vendor-incdir.py "$PWD/out/gki-device"
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel \
+            CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/xiaomi_touch \
+            CONFIG_XIAOMI_TOUCH=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/L11a_fts_spi \
+            CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A=m
+          ls -la \
+            kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko \
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko \
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko
+
+      - name: Build MT6895 external modules (GPU Mali r54, connectivity, NFC, etc.)
+        run: |
+          OUT="$PWD/out/gki-device" JOBS=$(nproc) \
+            bash kernel/xaga/scripts/build-extmodules.sh -j "$(nproc)" || true
+          if [ -x kernel/xaga/scripts/build-gpu.sh ]; then
+            OUT="$PWD/out/gki-device" JOBS=$(nproc) bash kernel/xaga/scripts/build-gpu.sh || true
+          fi
+          echo "=== External .ko count in vendor/ ==="
+          find vendor -name "*.ko" 2>/dev/null | wc -l
+
+      - name: Collect full rubens module pool and run coverage summary
+        run: |
+          OUT="$PWD/out/rubens-release"
+          POOL="$OUT/modules"
+          mkdir -p "$POOL"
+          # Copy all built vendor + external .ko into flat pool (later copies override)
+          while IFS= read -r ko; do
+            cp -f "$ko" "$POOL/$(basename "$ko")"
+          done < <(find kernel/kernel_device_modules-6.12 vendor -name "*.ko" 2>/dev/null | sort)
+          # Copy Image, Module.symvers, and rubens load lists
+          cp -f out/gki-device/arch/arm64/boot/Image "$OUT/Image"
+          cp -f out/gki-device/Module.symvers "$OUT/Module.symvers"
+          cp -f kernel/rubens/modules-load-normal.txt "$OUT/modules-load-normal.txt"
+          cp -f kernel/rubens/modules-load-recovery.txt "$OUT/modules-load-recovery.txt"
+          # Check how many modules from modules-load-normal.txt are present in POOL
+          python3 - "$POOL" "$OUT/modules-load-normal.txt" "$OUT/coverage-report.txt" <<'PY'
+          import sys
+          from pathlib import Path
+          pool = Path(sys.argv[1])
+          load_list = [l.strip() for l in Path(sys.argv[2]).read_text().splitlines() if l.strip() and not l.strip().startswith('#')]
+          built = {p.name for p in pool.glob('*.ko')}
+          present = [m for m in load_list if m in built]
+          missing = [m for m in load_list if m not in built]
+          rep = []
+          rep.append(f"Total built .ko in pool: {len(built)}")
+          rep.append(f"rubens modules-load-normal.txt: {len(present)}/{len(load_list)} present, {len(missing)} missing")
+          if missing:
+              rep.append("Missing from normal load list:")
+              rep.extend(f"  - {m}" for m in missing)
+          txt = "\n".join(rep) + "\n"
+          Path(sys.argv[3]).write_text(txt)
+          print(txt)
+          PY
+          tar --zstd -cf "$OUT/rubens-6.12.58-modules.tar.zst" -C "$OUT" modules
+          ls -lh "$OUT"
+
+      - name: Upload rubens Milestone 1 release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rubens-6.12.58-milestone1
+          retention-days: 14
+          path: |
+            out/rubens-release/Image
+            out/rubens-release/xiaomi_mt6895_common.dtb
+            out/rubens-release/rubens.dtbo
+            out/rubens-release/dtbo.img
+            out/rubens-release/Module.symvers
+            out/rubens-release/modules-load-normal.txt
+            out/rubens-release/modules-load-recovery.txt
+            out/rubens-release/coverage-report.txt
+            out/rubens-release/rubens-6.12.58-modules.tar.zst
+          if-no-files-found: warn
