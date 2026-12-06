@@ -19,6 +19,7 @@
 #include <video/videomode.h>
 
 #include <linux/module.h>
+#include <linux/slab.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/of_gpio.h>
@@ -2324,28 +2325,7 @@ int panel_get_wp_info(struct drm_panel *panel, char *buf, size_t size)
 	struct l11a_lcm *ctx = NULL;
 	u8 tx_buf[] = {0xA1, 0xA8};
 	u8 rx_buf[16] = {0x00};
-	struct mtk_ddic_dsi_msg cmds[] = {
-		{
-			.channel = 0,
-			.tx_cmd_num = 1,
-			.rx_cmd_num = 1,
-			.type[0] = 0x06,
-			.tx_buf[0] = &tx_buf[0],
-			.tx_len[0] = 1,
-			.rx_buf[0] = &rx_buf[0],
-			.rx_len[0] = 8,
-		},
-		{
-			.channel = 0,
-			.tx_cmd_num = 1,
-			.rx_cmd_num = 1,
-			.type[0] = 0x06,
-			.tx_buf[0] = &tx_buf[1],
-			.tx_len[0] = 1,
-			.rx_buf[0] = &rx_buf[8],
-			.rx_len[0] = 8,
-		}
-	};
+	struct mtk_ddic_dsi_msg *cmds = NULL;
 
 	pr_info("%s: +\n", __func__);
 
@@ -2396,10 +2376,31 @@ int panel_get_wp_info(struct drm_panel *panel, char *buf, size_t size)
 		goto err;
 	}
 
+	cmds = kcalloc(2, sizeof(*cmds), GFP_KERNEL);
+	if (!cmds)
+		goto err;
+	cmds[0].channel = 0;
+	cmds[0].tx_cmd_num = 1;
+	cmds[0].rx_cmd_num = 1;
+	cmds[0].type[0] = 0x06;
+	cmds[0].tx_buf[0] = &tx_buf[0];
+	cmds[0].tx_len[0] = 1;
+	cmds[0].rx_buf[0] = &rx_buf[0];
+	cmds[0].rx_len[0] = 8;
+	cmds[1].channel = 0;
+	cmds[1].tx_cmd_num = 1;
+	cmds[1].rx_cmd_num = 1;
+	cmds[1].type[0] = 0x06;
+	cmds[1].tx_buf[0] = &tx_buf[1];
+	cmds[1].tx_len[0] = 1;
+	cmds[1].rx_buf[0] = &rx_buf[8];
+	cmds[1].rx_len[0] = 8;
+
 	memset(rx_buf, 0, sizeof(rx_buf));
-	for (i = 0; i < sizeof(cmds)/sizeof(struct mtk_ddic_dsi_msg); ++i) {
+	for (i = 0; i < 2; ++i) {
 		ret |= mtk_ddic_dsi_read_cmd(&cmds[i]);
 	}
+	kfree(cmds);
 
 	if (ret != 0) {
 		pr_err("%s: failed to read ddic register\n", __func__);
