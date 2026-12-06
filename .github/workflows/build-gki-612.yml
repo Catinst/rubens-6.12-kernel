@@ -37,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev dwarves cpio lz4 zstd \
+            bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev cmake ninja-build cpio lz4 zstd \
             device-tree-compiler python3 python3-pip git curl xz-utils \
             pkg-config rsync wget lsb-release software-properties-common gnupg
           if ! sudo apt-get install -y libclang-19-dev; then
@@ -47,6 +47,18 @@ jobs:
             sudo apt-get install -y libclang-19-dev
           fi
           ls -la /usr/lib/x86_64-linux-gnu/libclang-19.so.1
+
+      - name: Install pahole v1.28 (fix 6.12 BTF 4096 per-CPU var limit)
+        run: |
+          git clone --depth=1 --branch v1.28 --recurse-submodules --shallow-submodules \
+            https://github.com/acmel/dwarves.git /tmp/dwarves
+          cmake -S /tmp/dwarves -B /tmp/dwarves/build -G Ninja \
+            -D__LIB=lib -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          ninja -C /tmp/dwarves/build
+          sudo ninja -C /tmp/dwarves/build install
+          rm -rf /tmp/dwarves
+          which pahole
+          pahole --version
 
       - name: Cache LLVM 22.1.8
         id: cache-llvm
