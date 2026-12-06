@@ -41,49 +41,43 @@ jobs:
           ls -la out/m1
           echo "Total .ko: $(find out/m1/modules -name '*.ko' | wc -l)"
 
-      - name: Filter load lists to present modules and run strict audit-modules.py
+      - name: Filter load lists, stage vendor_boot (depmod), audit Stage-1 & build EROFS vendor_dlkm.img
         run: |
+          set -euo pipefail
           mkdir -p out/staged
-          python3 - out/m1/modules out/m1/modules-load-normal.txt out/staged/modules.load <<'PY'
+
+          python3 -c '
           import sys
           from pathlib import Path
-          pool = {p.name for p in Path(sys.argv[1]).glob('*.ko')}
-          lines = [l.strip() for l in Path(sys.argv[2]).read_text().splitlines() if l.strip() and not l.strip().startswith('#')]
-          kept = [l for l in lines if l in pool]
-          dropped = [l for l in lines if l not in pool]
-          Path(sys.argv[3]).write_text("\n".join(kept) + "\n")
-          print(f"Normal load list: {len(kept)} kept, {len(dropped)} dropped ({dropped})")
-          PY
-          cp out/m1/modules-load-recovery.txt out/staged/modules.load.recovery
+          pool = {p.name for p in Path(sys.argv[1]).glob("*.ko")}
+          for src, dst, label in [
+              (sys.argv[2], sys.argv[4], "Normal"),
+              (sys.argv[3], sys.argv[5], "Recovery"),
+          ]:
+              lines = [l.strip() for l in Path(src).read_text().splitlines() if l.strip() and not l.strip().startswith("#")]
+              kept = [l for l in lines if l in pool]
+              dropped = [l for l in lines if l not in pool]
+              Path(dst).write_text("\n".join(kept) + "\n")
+              print(f"{label} load list: {len(kept)} kept, {len(dropped)} dropped ({dropped})")
+          ' out/m1/modules out/m1/modules-load-normal.txt out/m1/modules-load-recovery.txt \
+            out/staged/modules.load out/staged/modules.load.recovery
+
+          ls -la out/staged/
 
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           command -v llvm-nm || sudo ln -sfn "$(command -v llvm-nm-18 || command -v nm)" /usr/local/bin/llvm-nm
 
-          echo "=== [1/2] Strict audit: ALL modules in pool (normal load order) ==="
-          python3 kernel/xaga/scripts/audit-modules.py \
-            out/m1/modules out/m1/Module.symvers \
-            --load-order out/staged/modules.load \
-            --report out/staged/audit-normal.json \
-            2>&1 | tee out/staged/audit-normal.txt || true
-
-          echo "=== [2/2] Strict audit: recovery load order ==="
-          python3 kernel/xaga/scripts/audit-modules.py \
-            out/m1/modules out/m1/Module.symvers \
-            --load-order out/staged/modules.load.recovery \
-            --report out/staged/audit-recovery.json \
-            2>&1 | tee out/staged/audit-recovery.txt || true
-
-      - name: Stage vendor_boot lib/modules (depmod) and build EROFS vendor_dlkm.img
-        run: |
           KREL=$(/usr/sbin/modinfo -F vermagic out/m1/modules/panel-l11a-38-0a-0a-dsc-cmd.ko | awk '{print $1}')
           echo "Detected kernel release: $KREL"
 
           S1_ROOT="$PWD/out/staged/s1_depmod"
           S1_MODS="$S1_ROOT/lib/modules/$KREL"
           mkdir -p "$S1_MODS"
-          sort -u out/staged/modules.load out/staged/modules.load.recovery | while IFS= read -r m; do
+          while IFS= read -r m; do
             [ -n "$m" ] && cp -f "out/m1/modules/$m" "$S1_MODS/$m"
-          done
+          done < <(sort -u out/staged/modules.load out/staged/modules.load.recovery)
+
+          echo "Copied to S1_MODS: $(find "$S1_MODS" -name '*.ko' | wc -l) .ko files"
           /usr/sbin/depmod -b "$S1_ROOT" "$KREL"
 
           VB_MODS="$PWD/out/staged/vb_modules"
@@ -97,12 +91,26 @@ jobs:
           echo "vendor_boot stage-1 .ko count: $(find "$VB_MODS" -name '*.ko' | wc -l)"
           du -sh "$VB_MODS"
 
-          echo "=== [3/3] Strict audit: Stage-1 vendor_boot self-contained check ==="
+          echo "=== [1/3] Strict audit: Stage-1 vendor_boot (normal load order) ==="
           python3 kernel/xaga/scripts/audit-modules.py \
             "$VB_MODS" out/m1/Module.symvers \
             --load-order "$VB_MODS/modules.load" \
             --report out/staged/audit-stage1.json \
             2>&1 | tee out/staged/audit-stage1.txt || true
+
+          echo "=== [2/3] Strict audit: Stage-1 vendor_boot (recovery load order) ==="
+          python3 kernel/xaga/scripts/audit-modules.py \
+            "$VB_MODS" out/m1/Module.symvers \
+            --load-order "$VB_MODS/modules.load.recovery" \
+            --report out/staged/audit-recovery.json \
+            2>&1 | tee out/staged/audit-recovery.txt || true
+
+          echo "=== [3/3] Strict audit: Full 454-module pool (reference) ==="
+          python3 kernel/xaga/scripts/audit-modules.py \
+            out/m1/modules out/m1/Module.symvers \
+            --load-order out/staged/modules.load \
+            --report out/staged/audit-normal.json \
+            2>&1 | tee out/staged/audit-normal.txt || true
 
           tar -czf out/staged/stage1-vb-modules.tar.gz -C "$VB_MODS" .
 
@@ -117,6 +125,7 @@ jobs:
           ls -lh out/staged/stage1-vb-modules.tar.gz out/staged/vendor_dlkm.img
 
       - name: Upload staged pack & audit reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rubens-6.12.58-staged-pack
@@ -128,3 +137,4 @@ jobs:
             out/staged/audit-recovery.txt
             out/staged/audit-stage1.txt
             out/staged/audit-stage1.json
+            out/staged/audit-recovery.json
