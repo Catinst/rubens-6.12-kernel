@@ -519,7 +519,7 @@ static void mtk_dsc1_config(struct mtk_ddp_comp *comp,
 		if (dsc_params->ver == 2)
 			dsc_con = 0x4080;
 		else
-			dsc_con = 0x4000; /* RUBENS-PORT: MT6895 DSC 1.1 requires 0x4000 (not 0x0080) */
+			dsc_con = 0x0080;
 		dsc_con |= DSC_UFOE_SEL;
 		if (comp->mtk_crtc->is_dual_pipe && !dsc_params->dual_dsc_enable) {
 			if (comp->mtk_crtc->panel_ext->params->output_mode
@@ -973,6 +973,10 @@ static void mtk_dsc1_config(struct mtk_ddp_comp *comp,
 		}
 #endif
 
+		pr_info("[RUBENS-DSC] w=%u h=%u dual=%d con=0x%x slice_w=%u slice_h=%u chunk=%u mode=0x%x cfg=0x%x\n",
+			cfg->w, cfg->h, comp->mtk_crtc->is_dual_pipe, dsc_con,
+			slice_width, slice_height, chunk_size, reg_val,
+			(dsc_params->dsc_cfg == 0) ? 0x22 : dsc_params->dsc_cfg);
 		dsc->enable = true;
 	} else {
 		/*enable dsc relay mode*/
@@ -1139,7 +1143,7 @@ static void mtk_dsc_config(struct mtk_ddp_comp *comp,
 		if (dsc_params->ver == 2)
 			dsc_con = 0x4080;
 		else
-			dsc_con = 0x4000; /* RUBENS-PORT: MT6895 DSC 1.1 requires 0x4000 (not 0x0080) */
+			dsc_con = 0x0080;
 		dsc_con |= DSC_UFOE_SEL;
 		if (comp->mtk_crtc->is_dual_pipe && !dsc_params->dual_dsc_enable) {
 			if (comp->mtk_crtc->panel_ext->params->output_mode
@@ -1178,8 +1182,8 @@ static void mtk_dsc_config(struct mtk_ddp_comp *comp,
 			(slice_height - 1),
 			DISP_REG_DSC_SLICE_H, handle);
 
-		mtk_ddp_write_relaxed(comp, (((((chunk_size *
-			(1 + dsc_params->slice_mode)) + 2) / 3) & 0xFFFF) << 16) +  chunk_size,
+		/* RUBENS-PORT: MT6895 5.10 & LK write pure chunk_size (0x000002d0) */
+		mtk_ddp_write_relaxed(comp, chunk_size,
 			DISP_REG_DSC_CHUNK_SIZE, handle);
 
 		pad_num = (chunk_size * (dsc_params->slice_mode + 1) + 2) / 3 * 3
@@ -1586,6 +1590,10 @@ static void mtk_dsc_config(struct mtk_ddp_comp *comp,
 		}
 #endif
 
+		pr_info("[RUBENS-DSC] w=%u h=%u dual=%d con=0x%x slice_w=%u slice_h=%u chunk=%u mode=0x%x cfg=0x%x\n",
+			cfg->w, cfg->h, comp->mtk_crtc->is_dual_pipe, dsc_con,
+			slice_width, slice_height, chunk_size, reg_val,
+			(dsc_params->dsc_cfg == 0) ? 0x22 : dsc_params->dsc_cfg);
 		dsc->enable = true;
 	} else {
 		/*enable dsc relay mode*/
@@ -2002,7 +2010,7 @@ static const struct mtk_disp_dsc_data mt6897_dsc_driver_data = {
 
 static const struct mtk_disp_dsc_data mt6895_dsc_driver_data = {
 	.support_shadow     = false,
-	.need_bypass_shadow = false,
+	.need_bypass_shadow = true, /* RUBENS-PORT: match LK 0x0228=0x3 */
 	.need_obuf_sw = false,
 	.dsi_buffer = true,
 	.shadow_ctrl_reg = 0x0228,
