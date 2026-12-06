@@ -13,7 +13,11 @@ paths = [p for p in paths if p != out / 'Module.symvers']
 config_text = (out / '.config').read_text()
 excluded_variants = []
 if 'CONFIG_MTK_COMBO_CHIP_CONSYS_6895=y\n' in config_text:
-    excluded_variants += ['/connectivity/common/wmt_drv']
+    excluded_variants += [
+        '/connectivity/common/wmt_drv',
+        '/wlan/adaptor/build/connac3x/',
+        '/wlan/adaptor/build/connac1x/',
+    ]
 if 'CONFIG_MTK_TINYSYS_SSPM_V3=y\n' in config_text:
     excluded_variants += ['/sspm/v1/', '/sspm/v2/']
 exports = {}
