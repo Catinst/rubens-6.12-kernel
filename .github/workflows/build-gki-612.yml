@@ -167,7 +167,7 @@ jobs:
           JOBS=$(nproc)
           ln -sfn "$PWD/kernel-6.12" "$PWD/kernel/kernel-6.12"
           if [ -f kernel/xaga/scripts/make-vendor-incdir.py ]; then
-            python3 kernel/xaga/scripts/make-vendor-incdir.py "$PWD/out/gki-device/vendor-inc" || true
+            python3 kernel/xaga/scripts/make-vendor-incdir.py "$PWD/out/gki-device"
           fi
           FAIL=0
           echo "=== [1/3] Building panel-l11a-38-0a-0a-dsc-cmd.ko ==="
