@@ -11,6 +11,7 @@ on:
         options:
           - gki-reference
           - gki-device
+          - rubens-drivers
 
 permissions:
   contents: read
@@ -92,11 +93,21 @@ jobs:
           python3 kernel/xaga/scripts/gki-abi-check.py
 
       - name: Build GKI device kernel + Core CRC & STG ABI check
-        if: ${{ inputs.stage == 'gki-device' }}
+        if: ${{ inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers' }}
         run: |
           JOBS=$(nproc)
           JOBS="$JOBS" bash kernel/xaga/scripts/gki-device-build.sh
           python3 kernel/xaga/scripts/gki-abi-check.py --out out/gki-device
+
+      - name: Build rubens-specific 6.12 drivers (panel-l11a, xiaomi_touch, fts_touch_spi)
+        if: ${{ inputs.stage == 'rubens-drivers' }}
+        run: |
+          JOBS=$(nproc)
+          ln -sfn "$PWD/kernel-6.12" "$PWD/kernel/kernel-6.12"
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel             CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m             MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko ||           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             MODULE_TARGET=panel-l11a-38-0a-0a-dsc-cmd.ko             bash kernel/xaga/scripts/build-vendor-one.sh drivers/gpu/drm/panel             CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/xiaomi_touch             CONFIG_XIAOMI_TOUCH=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1             bash kernel/xaga/scripts/build-vendor-one.sh drivers/input/touchscreen/L11a_fts_spi             CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A=m
+          ls -la             kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko             kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko             kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko
 
       - name: Upload build summary & Image artifacts
         uses: actions/upload-artifact@v4
@@ -107,4 +118,7 @@ jobs:
             out/gki-reference/arch/arm64/boot/Image
             out/gki-device/core-config-differences.json
             out/gki-device/core-crc-audit.json
+            kernel/kernel_device_modules-6.12/drivers/gpu/drm/panel/panel-l11a-38-0a-0a-dsc-cmd.ko
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/xiaomi_touch/xiaomi_touch.ko
+            kernel/kernel_device_modules-6.12/drivers/input/touchscreen/L11a_fts_spi/fts_touch_spi.ko
           if-no-files-found: warn

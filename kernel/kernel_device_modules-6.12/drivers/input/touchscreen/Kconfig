@@ -53,3 +53,5 @@ endif
 
 source "$(KCONFIG_EXT_PREFIX)drivers/input/touchscreen/xiaomi_touch/Kconfig"
 
+# rubens: Redmi K50 ST FTS SPI touch driver
+source "$(KCONFIG_EXT_PREFIX)drivers/input/touchscreen/L11a_fts_spi/Kconfig"

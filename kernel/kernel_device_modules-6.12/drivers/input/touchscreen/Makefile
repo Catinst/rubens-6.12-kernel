@@ -29,3 +29,6 @@ endif
 ifneq ($(filter GT9896S,$(TOUCH_LISTS)),)
 obj-y += GT9896S/
 endif
+
+# RUBENS-PORT: Redmi K50 ST FTS SPI touch driver
+obj-$(CONFIG_TOUCHSCREEN_ST_FTS_V521_SPI_L11A) += L11a_fts_spi/

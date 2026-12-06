@@ -1,0 +1,5 @@
+config TOUCHSCREEN_ST_FTS_V521_SPI_L11A
+	tristate "ST FTS V521 SPI Touchscreen (Redmi K50 / rubens)"
+	depends on SPI
+	help
+	  Say Y or M here if you have ST FTS V521 SPI touchscreen on Redmi K50 (rubens).
