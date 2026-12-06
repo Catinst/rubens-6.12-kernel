@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bc bison flex libssl-dev libelf-dev dwarves cpio lz4 zstd \
+            bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev dwarves cpio lz4 zstd \
             device-tree-compiler python3 python3-pip git curl xz-utils \
             pkg-config rsync wget lsb-release software-properties-common gnupg
           if ! sudo apt-get install -y libclang-19-dev; then
