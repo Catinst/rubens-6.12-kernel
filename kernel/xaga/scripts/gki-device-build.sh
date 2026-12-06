@@ -13,6 +13,7 @@ if [ -f "$OUT/vmlinux" ] && [ "$(cat "$OUT/.xaga-gki-tools" 2>/dev/null || true)
 fi
 KCONFIG_EXT_PREFIX="$WS/kernel/kernel_device_modules-6.12/" \
 make -C "$WS/kernel-6.12" O="$OUT" ARCH=arm64 "LLVM=$LLVM" \
+  KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Snow}" KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-rubens}" \
   "RUSTC=$RUSTC" "BINDGEN=$BINDGEN" -j"${JOBS:-16}" Image modules
 printf '%s\n' "$XAGA_TOOLCHAIN_ID" > "$OUT/.xaga-gki-tools"
 python3 - "$REFERENCE/Module.symvers" "$OUT/Module.symvers" <<'PY'
