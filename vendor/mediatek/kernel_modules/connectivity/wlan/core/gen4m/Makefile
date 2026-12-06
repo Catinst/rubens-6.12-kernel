@@ -34,6 +34,7 @@ ifeq ($(_CONNAC_VER), 1_0)
 else
 	EXTRA_SYMBOLS += $(wildcard $(abspath $(CONNECTIVITY_OUT_PATH)/wlan/adaptor/build/connac3x/*Module.symvers))
 	EXTRA_SYMBOLS += $(wildcard $(abspath $(CONNECTIVITY_OUT_PATH)/wlan/adaptor/build/connac2x/*Module.symvers))
+	EXTRA_SYMBOLS += $(wildcard $(abspath $(CONNECTIVITY_OUT_PATH)/wlan/adaptor/*Module.symvers))
 endif
 
 else
