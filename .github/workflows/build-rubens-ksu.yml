@@ -59,7 +59,7 @@ jobs:
           git clone --depth=50 https://github.com/tiann/KernelSU.git /tmp/KernelSU
           make -C "$PWD/kernel-6.12" O="$PWD/out/gki-device" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
-            security/selinux/flask.h security/selinux/av_permissions.h
+            security/selinux/avc.o
           make -C "$PWD/kernel-6.12" O="$PWD/out/gki-device" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
             M=/tmp/KernelSU/kernel CONFIG_KSU=m \
