@@ -1,4 +1,5 @@
-extra_symbols := $(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/conninfra/*Module.symvers))
+CONNINFRA_SYMVERS := $(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/conninfra/*Module.symvers) $(abspath $(M)/../../conninfra/*Module.symvers))
+extra_symbols := $(CONNINFRA_SYMVERS)
 extra_symbols += $(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/common/*Module.symvers))
 
 $(info [wlan] WLAN_BUILD_COMMON=$(WLAN_BUILD_COMMON))
@@ -12,7 +13,7 @@ ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac1x modules $(KBUILD_OPTIONS) KBUILD_EXTRA_SYMBOLS="$(extra_symbols)" CONNAC_VER=1_0 MODULE_NAME=wmt_chrdev_wifi
 endif
 
-ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/conninfra/*Module.symvers)) ,)
+ifneq ($(CONNINFRA_SYMVERS) ,)
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac2x modules $(KBUILD_OPTIONS) KBUILD_EXTRA_SYMBOLS="$(extra_symbols)" CONNAC_VER=2_0 MODULE_NAME=wmt_chrdev_wifi_connac2
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac3x modules $(KBUILD_OPTIONS) KBUILD_EXTRA_SYMBOLS="$(extra_symbols)" CONNAC_VER=3_0 MODULE_NAME=wmt_chrdev_wifi_connac3
 endif
@@ -28,7 +29,7 @@ ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/
 	$(MAKE) M=$(M)/build/connac1x -C $(KERNEL_SRC) modules_install
 endif
 
-ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/conninfra/*Module.symvers)) ,)
+ifneq ($(CONNINFRA_SYMVERS) ,)
 	$(MAKE) M=$(M)/build/connac2x -C $(KERNEL_SRC) modules_install
 	$(MAKE) M=$(M)/build/connac3x -C $(KERNEL_SRC) modules_install
 endif
@@ -44,7 +45,7 @@ ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac1x clean
 endif
 
-ifneq ($(wildcard $(abspath $(O)/../vendor/mediatek/kernel_modules/connectivity/conninfra/*Module.symvers)) ,)
+ifneq ($(CONNINFRA_SYMVERS) ,)
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac2x clean
 	$(MAKE) -C $(KERNEL_SRC) M=$(M)/build/connac3x clean
 endif
