@@ -6938,6 +6938,11 @@ static void mtk_output_dsi_enable(struct mtk_dsi *dsi,
 				dsi->mi_cfg.timestamp_panelon = get_jiffies_64();
 			}
 #endif
+		/* RUBENS-PORT: CMD-mode OLED requires EXT_TE_EN even on LK handoff */
+		if (mtk_dsi_is_cmd_mode(&dsi->ddp_comp))
+			mtk_dsi_mask(dsi, DSI_TXRX_CTRL(dsi->driver_data),
+				     (EXT_TE_EN | HSTX_CKLP_EN),
+				     (EXT_TE_EN | HSTX_CKLP_EN));
 		goto out;
 	}
 
