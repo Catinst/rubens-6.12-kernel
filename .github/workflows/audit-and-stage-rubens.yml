@@ -8,6 +8,11 @@ on:
         required: true
         default: "47605975422"
         type: string
+      driver_override_run_id:
+        description: "Optional Run ID of build-gki.yml (gki-6.12.58-rubens-drivers) to override panel/touch .ko"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -38,6 +43,22 @@ jobs:
             -n rubens-6.12.58-milestone1-full \
             -D out/m1
           tar --zstd -xf out/m1/rubens-6.12.58-modules.tar.zst -C out/m1
+          if [ -n "${{ inputs.driver_override_run_id }}" ]; then
+            mkdir -p out/drv_override
+            gh run download "${{ inputs.driver_override_run_id }}" \
+              --repo "${{ github.repository }}" \
+              -n gki-6.12.58-rubens-drivers \
+              -D out/drv_override
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            STRIP_BIN="$(command -v llvm-strip || command -v llvm-strip-18 || command -v strip)"
+            for ko in out/drv_override/*.ko; do
+              [ -f "$ko" ] || continue
+              base="$(basename "$ko")"
+              cp -f "$ko" "out/m1/modules/$base"
+              "$STRIP_BIN" --strip-debug "out/m1/modules/$base"
+              echo "Overrode and stripped $base ($(stat -c%s "out/m1/modules/$base") bytes)"
+            done
+          fi
           ls -la out/m1
           echo "Total .ko: $(find out/m1/modules -name '*.ko' | wc -l)"
 
