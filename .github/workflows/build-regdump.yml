@@ -1,0 +1,66 @@
+name: Build rubens_regdump diagnostic module
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-regdump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout rubens-6.12-kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install minimal host deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev zlib1g-dev libzstd-dev zstd
+
+      - name: Restore cached pahole v1.28
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pahole-1.28
+          key: pahole-1.28-ubuntu2404-v1
+
+      - name: Restore cached LLVM 22.1.8
+        uses: actions/cache@v4
+        with:
+          path: /tmp/llvm-22.1.8
+          key: llvm-22.1.8-linux-x64-v1
+
+      - name: Restore cached GKI device output
+        uses: actions/cache@v4
+        with:
+          path: /tmp/gki-device-cache
+          key: gki-device-6.12.58-kmi6-v1
+
+      - name: Checkout ACK 6.12.58
+        run: |
+          sudo ln -sfn /tmp/pahole-1.28/bin/pahole /usr/local/bin/pahole
+          sudo ln -sfn /tmp/llvm-22.1.8 /usr/lib/llvm-22
+          mkdir -p kernel-6.12 out
+          git -C kernel-6.12 init
+          git -C kernel-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C kernel-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
+          git -C kernel-6.12 checkout FETCH_HEAD
+          tar -xf /tmp/gki-device-cache/gki-device.tar.zst -C out --zstd
+
+      - name: Build rubens_regdump.ko
+        run: |
+          export PATH="/usr/lib/llvm-22/bin:"
+          make -C kernel-6.12 O="E:\Desktop\k50_treble_work\K612/out/gki-device" M="E:\Desktop\k50_treble_work\K612/kernel/rubens/regdump" \
+            ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld \
+            KBUILD_MODPOST_WARN=1 modules
+          llvm-strip --strip-debug kernel/rubens/regdump/rubens_regdump.ko
+          ls -la kernel/rubens/regdump/rubens_regdump.ko
+
+      - name: Upload rubens_regdump.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: rubens-regdump-ko
+          path: kernel/rubens/regdump/rubens_regdump.ko
