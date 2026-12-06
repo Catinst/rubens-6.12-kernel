@@ -1,0 +1,85 @@
+name: Check rubens DTBO overlay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-dtbo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install dtc and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang device-tree-compiler python3
+
+      - name: Shallow fetch ACK 6.12 dt-bindings headers
+        run: |
+          mkdir -p kernel/kernel-6.12
+          git -C kernel/kernel-6.12 init
+          git -C kernel/kernel-6.12 remote add origin https://android.googlesource.com/kernel/common
+          git -C kernel/kernel-6.12 fetch --depth=1 origin 67fe3c9df146f5752b3cd5c69c8e0460221a8018
+          git -C kernel/kernel-6.12 checkout FETCH_HEAD -- include/dt-bindings
+
+      - name: Build xiaomi_mt6895_common.dtb and rubens.dtbo + fdtoverlay verify
+        run: |
+          WS="$PWD"
+          KERNEL="$WS/kernel/kernel-6.12"
+          DM="$WS/kernel/kernel_device_modules-6.12"
+          DTS="$WS/kernel/xaga/dtbo/mediatek"
+          OUT="$WS/out/dtb"
+          mkdir -p "$OUT"
+          CPP_FLAGS=(-E -nostdinc -undef -D__DTS__ -x assembler-with-cpp
+            -I"$DM/include" -I"$KERNEL/include" -I"$KERNEL/include/dt-bindings/pinctrl"
+            -I"$DTS" -I"$WS/kernel/xaga/dtbo")
+          clang "${CPP_FLAGS[@]}" -o "$OUT/base.dts" "$DTS/xiaomi_mt6895_common.dts"
+          dtc -@ -I dts -O dtb -o "$OUT/xiaomi_mt6895_common.dtb" "$OUT/base.dts"
+          clang "${CPP_FLAGS[@]}" -o "$OUT/rubens.dts.tmp" "$DTS/rubens.dts"
+          dtc -@ -I dts -O dtb -o "$OUT/rubens.dtbo" "$OUT/rubens.dts.tmp"
+          ls -la "$OUT/xiaomi_mt6895_common.dtb" "$OUT/rubens.dtbo"
+
+          dtc -I dtb -O dts "$OUT/xiaomi_mt6895_common.dtb" > /tmp/base.dts 2>/dev/null
+          dtc -I dtb -O dts "$OUT/rubens.dtbo" > /tmp/rubens.dts 2>/dev/null
+          python3 - /tmp/base.dts /tmp/rubens.dts <<'PY'
+          import re, sys, io
+          def blk(path, name):
+              t = io.open(path, encoding='utf-8', errors='replace').read()
+              i = t.find('\t%s {' % name)
+              if i < 0: return ''
+              j = t.find('{', i); depth = 0; k = j
+              while k < len(t):
+                  if t[k] == '{': depth += 1
+                  elif t[k] == '}':
+                      depth -= 1
+                      if depth == 0: return t[j+1:k]
+                  k += 1
+              return ''
+          def props(t): return set(re.findall(r'^\s+([A-Za-z0-9_]+) = ', t, re.M))
+          sy = props(blk(sys.argv[1], '__symbols__'))
+          fx = {l for l in props(blk(sys.argv[2], '__fixups__')) if not re.match(r'^\d+|^[0-9a-f]{2}$', l)}
+          miss = sorted(l for l in fx if l not in sy)
+          print(f"Base symbols: {len(sy)}, rubens overlay fixups: {len(fx)}, unresolved: {len(miss)}")
+          if miss:
+              print("UNRESOLVED:", " ".join(miss))
+              sys.exit(1)
+          print("Symbol resolution PASS!")
+          PY
+          fdtoverlay -i "$OUT/xiaomi_mt6895_common.dtb" -o "$OUT/rubens_merged.dtb" "$OUT/rubens.dtbo"
+          echo "fdtoverlay merge PASS! merged size: $(stat -c%s "$OUT/rubens_merged.dtb") bytes"
+
+      - name: Upload rubens DTBO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rubens-dtbo
+          retention-days: 7
+          path: |
+            out/dtb/xiaomi_mt6895_common.dtb
+            out/dtb/rubens.dtbo
+            out/dtb/rubens_merged.dtb

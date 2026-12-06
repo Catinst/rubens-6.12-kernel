@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (C) 2021-2022 XiaoMi, Inc.
+ *
+ * rubens (Redmi K50, MT6895) 设备树覆盖层
+ * 6.12 移植：基座为 xiaomi_mt6895_common.dtb（对应 5.10 的 mt6895.dts + xiaomi-mt6895-common.dtsi）
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/pinctrl/mt6895-pinfunc.h>
+#include <dt-bindings/iio/mt635x-auxadc.h>
+#include <dt-bindings/thermal/thermal.h>
+
+/* 5.10 中定义在基础 dts 的 MT6895 小米专属根节点 */
+#include "xaga-mt6895-root.dtsi"
+#include "xaga-mt6895-thermal.dtsi"
+/* K50 (rubens) 板级差异（双 SC8551 / BQ28Z610 / 2K OLED / ST FTS 触控等） */
+#include "rubens-mt6895.dtsi"
+
+&memory_ssmr_features {
+	svp-region-based-size = <0 0x2000000>;
+	svp-page-based-size = <0 0x19000000>;
+};
+
+#include "cust_xaga.dtsi"
+
+/*
+ * LK framebuffer metadata captured from live Redmi K50 (rubens),
+ * with the 6.12 4-byte firstEXDMA field (00 00 00 00) inserted before lcmname
+ * ("l11a_38_0a_0a_dsc_cmd_lcm_drv\0").
+ */
+&{/chosen} {
+	atag,videolfb = [00 f0 b3 fc 00 00 00 00 01 00 00 00 97 17 00 00
+			00 00 4c 03 00 00 00 00 6c 31 31 61 5f 33 38 5f 30 61 5f 30
+			61 5f 64 73 63 5f 63 6d 64 5f 6c 63 6d 5f 64 72 76 00];
+};

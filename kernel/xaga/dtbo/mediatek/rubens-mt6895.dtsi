@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (C) 2021-2022 XiaoMi, Inc.
+ *
+ * Redmi K50 (rubens / MT6895) board overlay for Linux 6.12
+ */
+
+#include "xaga-mt6895-common.dtsi"
+#include <dt-bindings/iio/mt635x-auxadc.h>
+#include <dt-bindings/thermal/thermal.h>
+
+&u2port0 {
+	mediatek,eye-vrt = <7>;
+	mediatek,eye-term = <7>;
+	mediatek,rev6 = <2>;
+};
+
+/*
+ * rubens 硬件无 USB 3.0：MTU3 probe 会对 phys 里每个 PHY 调 phy_power_on()，
+ * 基座 dts 默认还挂着 u3port0(PHY_TYPE_USB3) → 只保留 USB2 PHY，并关闭 USB3 PHY 节点。
+ */
+&ssusb {
+	phys = <&u2port0 PHY_TYPE_USB2>;
+};
+
+&u3port0 {
+	status = "disabled";
+};
+
+&odm {
+	simtray {
+		compatible = "xiaomi,simtray-status";
+		status-gpio = <&pio 42 0>;
+	};
+};
+
+&i2c9 {
+	clock-frequency = <400000>;
+	status = "okay";
+	sc8551_i2c9@66 {
+		compatible = "sc8551_i2c9";
+		reg = <0x66>;
+		sc8551_irq_gpio = <&pio 13 0x0>;
+		ac_ovp = <13000>;
+		bus_ovp = <12300>;
+		bus_ocp = <4500>;
+		bat_ovp = <5000>;
+		bat_ocp = <8000>;
+	};
+};
+
+&i2c7 {
+	clock-frequency = <400000>;
+	status = "okay";
+	bq28z610@55 {
+		compatible = "bq28z610";
+		reg = <0x55>;
+		enable_shutdown_delay;
+		normal_shutdown_vbat_1s = <3400>;
+		critical_shutdown_vbat_1s = <3340>;
+		report_full_rsoc_1s = <9700>;
+		soc_gap_1s = <2>;
+		soc_decimal_rate = <
+			0  38
+			10 35
+			20 33
+			30 33
+			40 33
+			50 33
+			60 33
+			70 30
+			80 25
+			90 20
+			95 10 >;
+	};
+	sc8551_i2c7@66 {
+		compatible = "sc8551_i2c7";
+		reg = <0x66>;
+		sc8551_irq_gpio = <&pio 14 0x0>;
+		ac_ovp = <13000>;
+		bus_ovp = <12300>;
+		bus_ocp = <4500>;
+		bat_ovp = <5000>;
+		bat_ocp = <8000>;
+	};
+};
+
+&charger {
+	max_charger_voltage = <12000000>;
+	fv = <4450>;
+	fv_ffc = <4485>;
+	iterm = <200>;
+	iterm_warm = <270>;
+	iterm_ffc = <756>;
+	iterm_ffc_warm = <800>;
+	usb_charger_current = <500000>;
+	ac_charger_current = <1500000>;
+	ac_charger_input_current = <1500000>;
+	charging_host_charger_current = <1500000>;
+	ffc_low_tbat = <150>;
+	ffc_high_tbat = <480>;
+	ffc_medium_tbat = <350>;
+	ffc_high_soc = <95>;
+	step_fallback_hyst = <25>;
+	step_forward_hyst = <5>;
+	jeita_fallback_hyst = <10>;
+	jeita_forward_hyst = <10>;
+	mt6368_moscon1_control;
+	jeita_fcc_cfg = <(-100)	0	4150	1000	810
+			1	50	4150	2700	2700
+			51	100	4150	3780	3780
+			101	150	4150	6480	6480
+			151	470	4150	12400	12400
+			471	600	4100	2700	2700>;
+	jeita_fv_cfg = <(-100)	0	4450
+			1	50	4450
+			51	100	4450
+			101	150	4450
+			151	470	4490
+			471	600	4100>;
+	step_chg_cfg_low_cycle = <3000	3595	12400
+				3596	4200	12400
+				4201	4300	9720
+				4301	4400	8100
+				4401	4475	6480>;
+	step_chg_cfg_high_cycle = <3000	3595	12400
+				3596	4150	12400
+				4151	4300	9720
+				4301	4400	8100
+				4401	4472	6480>;
+	thermal_limit_dcp = <1600 1600 1600 1600 1600 1600 1600 1600 1600 1600 1600 1600 1500 1400 1200 1000>;
+	thermal_limit_qc2 = <2500 2500 2500 2500 2500 2500 2500 2500 2500 2500 2500 2000 1500 1500 1000 500>;
+	thermal_limit_qc3_18w = <2500 2500 2500 2500 2500 2500 2400 2300 2200 2100 1500 1000 800 700 600 500>;
+	thermal_limit_qc3_27w = <2500 2500 2500 2500 2500 2500 2400 2300 2200 2100 1500 1000 800 700 600 500>;
+	thermal_limit_qc35 = <2500 2500 2500 2500 2500 2500 2400 2300 2200 2100 1500 1000 800 700 600 500>;
+	thermal_limit_pd = <12400 10000 10000 9000 8000 8000 7000 6800 6000 5000 5000 4000 3000 2000 1000 500>;
+};
+
+&mtk_gauge {
+	DISABLE_MTKBATTERY = <(1)>;
+};
+
+&lk_charger {
+	usb_charger_current = <500000>;
+	ac_charger_current = <1500000>;
+	ac_charger_input_current = <2000000>;
+	non_std_ac_charger_current = <500000>;
+	charging_host_charger_current = <1500000>;
+	ta_ac_charger_current = <1500000>;
+	pd_charger_current = <1500000>;
+	temp_t4_threshold = <60>;
+	temp_t3_threshold = <45>;
+	pre_charger_current = <250000>;
+	fast_charge_voltage = <3100>;
+};
+
+&pd_cp_manager {
+	compatible = "pd_cp_manager";
+	fv = <4450>;
+	fv_ffc = <4477>;
+	max_fcc = <12400>;
+	max_vbus = <12000>;
+	max_ibus = <6200>;
+	fcc_low_hyst = <100>;
+	fcc_high_hyst = <10>;
+	low_tbat = <100>;
+	high_tbat = <480>;
+	high_vbat = <4400>;
+	high_soc = <95>;
+	low_fcc = <2000>;
+	cv_vbat = <4450>;
+	cv_vbat_ffc = <4460>;
+	cv_ibat = <2000>;
+	cv_ibat_bypass = <1300>;
+	vbus_low_gap_div = <400>;
+	vbus_high_gap_div = <600>;
+	min_pdo_vbus = <8000>;
+	max_pdo_vbus = <11000>;
+};
+
+&pio {
+	test_mode_irq142: test_mode_irq142 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO142__FUNC_GPIO142>;
+			drive-strength = <2>;
+			bias-disable;
+			input-enable;
+		};
+	};
+
+	test_mode_irq161: test_mode_irq161 {
+		pins_cmd_dat {
+			pinmux = <PINMUX_GPIO161__FUNC_GPIO161>;
+			drive-strength = <2>;
+			bias-disable;
+			input-enable;
+		};
+	};
+};
+
+&odm {
+	testing-mode {
+		compatible = "modem,testing-mode";
+		status-gpio = <&pio 142 0>, <&pio 161 0>;
+		debounce-time = <30>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&test_mode_irq142 &test_mode_irq161>;
+	};
+};
+
+&odm {
+	mi_game_plaid {
+		compatible = "xiaomi-gpu-plaid";
+	};
+};
+
+&mtee_svp {
+	mtee: MTEE {
+		compatible = "mediatek,mtk_svp_on_mtee_support";
+	};
+
+	svp: SecureVideoPath {
+		compatible = "mediatek,mtk_sec_video_path_support";
+	};
+};
+
+#include "rubens-mt6895-display.dtsi"
+#include "rubens-mt6895-touch.dtsi"
