@@ -1946,7 +1946,7 @@ static int __maybe_unused panel_set_dc_crc_bl_pack(struct drm_panel *panel, int 
 	cmd_msg.tx_buf[9] = crc_level_write_cmd9;
 	cmd_msg.tx_len[9] = ARRAY_SIZE(crc_level_write_cmd9);
 
-	ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, true);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2149,7 +2149,7 @@ static int panel_set_gir_on(struct drm_panel *panel)
 	cmd_msg.tx_buf[4] = gir_on_write_cmd4;
 	cmd_msg.tx_len[4] = ARRAY_SIZE(gir_on_write_cmd4);
 
-	ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, true);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2207,7 +2207,7 @@ static int panel_set_gir_off(struct drm_panel *panel)
 	cmd_msg.tx_buf[4] = gir_off_write_cmd4;
 	cmd_msg.tx_len[4] = ARRAY_SIZE(gir_off_write_cmd4);
 
-	ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, false);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, false);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2307,7 +2307,7 @@ static void panel_elvss_control(struct drm_panel *panel, bool en)
 	cmd_msg.tx_buf[3] = level2_key_disable_cmd3;
 	cmd_msg.tx_len[3] = ARRAY_SIZE(level2_key_disable_cmd3);
 
-	ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, true);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2470,7 +2470,7 @@ static int panel_set_spr_status(struct drm_panel *panel, int status)
 	cmd_msg.tx_buf[3] = spr_status_cmd3;
 	cmd_msg.tx_len[3] = ARRAY_SIZE(spr_status_cmd3);
 
-	ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, true);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
