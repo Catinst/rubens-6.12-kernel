@@ -3134,6 +3134,12 @@ static void mtk_dsi_ps_control_vact(struct mtk_dsi *dsi)
 	writel(val, dsi->regs + DSI_PSCTRL(dsi->driver_data));
 
 	writel(size, dsi->regs + DSI_SIZE_CON(dsi->driver_data));
+	pr_info("[RUBENS-DSI] ps_control: w=%u h=%u txrx=0x%x psctrl=0x%x vact=0x%x size_con=0x%x\n",
+		width, height,
+		readl(dsi->regs + DSI_TXRX_CTRL(dsi->driver_data)),
+		readl(dsi->regs + DSI_PSCTRL(dsi->driver_data)),
+		readl(dsi->regs + DSI_VACT_NL(dsi->driver_data)),
+		readl(dsi->regs + DSI_SIZE_CON(dsi->driver_data)));
 
 	/* For FIFO mon and dbgtp wait targetline and stop before release ddren */
 	mtk_dsi_set_targetline3(comp, NULL, (size >> 16) & 0xFFFF, __func__);
@@ -3554,7 +3560,11 @@ static void mtk_dsi_tx_buf_rw(struct mtk_dsi *dsi)
 		__func__, dsi->mode_flags & MIPI_DSI_MODE_VIDEO, output_valid,
 		ext->params->lp_perline_en, dli_relay_1tnp, buf_con);
 
-	mtk_dsi_mask(dsi, DSI_BUF_CON1(dsi->driver_data), 0x7fff, output_valid);
+	/* RUBENS-PORT: match 5.10 cmd_null_pkt DSI_BUF_CON1=0xb1 */
+	if (dsi->ext && dsi->ext->params && dsi->ext->params->cmd_null_pkt_en && dsi->ext->params->cmd_null_pkt_len)
+		mtk_dsi_mask(dsi, DSI_BUF_CON1(dsi->driver_data), 0x7fff, 0xb1);
+	else
+		mtk_dsi_mask(dsi, DSI_BUF_CON1(dsi->driver_data), 0x7fff, output_valid);
 
 	writel((sodi_hi & 0xfffff), dsi->regs + DSI_BUF_SODI_HIGH(dsi->driver_data));
 	writel((sodi_lo & 0xfffff), dsi->regs + DSI_BUF_SODI_LOW(dsi->driver_data));
