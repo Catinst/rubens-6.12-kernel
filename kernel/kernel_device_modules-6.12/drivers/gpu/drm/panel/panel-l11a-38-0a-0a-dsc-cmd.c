@@ -94,7 +94,7 @@ static u8 id1 = 0;
 	lcm_dcs_write(ctx, d, ARRAY_SIZE(d));\
 })
 
-struct lcm {
+struct l11a_lcm {
 	struct device *dev;
 	struct drm_panel panel;
 	struct backlight_device *backlight;
@@ -124,12 +124,12 @@ struct lcm {
 	int crc_level;
 };
 
-static inline struct lcm *panel_to_lcm(struct drm_panel *panel)
+static inline struct l11a_lcm *panel_to_lcm(struct drm_panel *panel)
 {
-	return container_of(panel, struct lcm, panel);
+	return container_of(panel, struct l11a_lcm, panel);
 }
 
-static void lcm_dcs_write(struct lcm *ctx, const void *data, size_t len)
+static void lcm_dcs_write(struct l11a_lcm *ctx, const void *data, size_t len)
 {
 	struct mipi_dsi_device *dsi = to_mipi_dsi_device(ctx->dev);
 	ssize_t ret;
@@ -149,7 +149,7 @@ static void lcm_dcs_write(struct lcm *ctx, const void *data, size_t len)
 	}
 }
 
-static int lcm_dcs_read(struct lcm *ctx, u8 cmd, void *data, size_t len)
+static int lcm_dcs_read(struct l11a_lcm *ctx, u8 cmd, void *data, size_t len)
 {
 	struct mipi_dsi_device *dsi = to_mipi_dsi_device(ctx->dev);
 	ssize_t ret;
@@ -166,7 +166,7 @@ static int lcm_dcs_read(struct lcm *ctx, u8 cmd, void *data, size_t len)
 	return ret;
 }
 
-static int  lcm_get_dcs_panel_id(struct lcm *ctx)
+static int  lcm_get_dcs_panel_id(struct l11a_lcm *ctx)
 {
 	u8 buffer[3] = {0};
 	static int ret = 0;
@@ -185,7 +185,7 @@ static int  lcm_get_dcs_panel_id(struct lcm *ctx)
 }
 
 #ifdef PANEL_SUPPORT_READBACK
-static void lcm_panel_get_data(struct lcm *ctx)
+static void lcm_panel_get_data(struct l11a_lcm *ctx)
 {
 	u8 buffer[3] = {0};
 	static int ret;
@@ -574,7 +574,7 @@ static struct LCM_setting_table init_setting_spr_2d[] = {
 	{REGFLAG_END_OF_TABLE, 0x00, {}}
 };
 
-static void push_table(struct lcm *ctx, struct LCM_setting_table *table, unsigned int count)
+static void push_table(struct l11a_lcm *ctx, struct LCM_setting_table *table, unsigned int count)
 {
 	unsigned int i,j;
 	unsigned char temp[255] = {0};
@@ -603,7 +603,7 @@ static void push_table(struct lcm *ctx, struct LCM_setting_table *table, unsigne
 
 static int lcm_disable(struct drm_panel *panel)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 
 	if (!ctx->enabled)
 		return 0;
@@ -620,7 +620,7 @@ static int lcm_disable(struct drm_panel *panel)
 
 static int lcm_unprepare(struct drm_panel *panel)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 
 	pr_info("%s\n", __func__);
 	if (!ctx->prepared)
@@ -667,7 +667,7 @@ static int lcm_unprepare(struct drm_panel *panel)
 	return 0;
 }
 
-static int  lcm_get_panel_id(struct lcm *ctx)
+static int  lcm_get_panel_id(struct l11a_lcm *ctx)
 {
 	int ret = 0;
 	u8 tx_buf[] = {0xDA};
@@ -709,7 +709,7 @@ static bool lcm_panel_is_p0(void)
 
 static int lcm_prepare(struct drm_panel *panel)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	int ret;
 
 	pr_info("%s\n", __func__);
@@ -766,7 +766,7 @@ static int lcm_prepare(struct drm_panel *panel)
 
 static int lcm_enable(struct drm_panel *panel)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 
 	pr_info("%s: +\n", __func__);
 
@@ -1159,7 +1159,7 @@ static int mtk_panel_ext_param_set(struct drm_panel *panel,
 
 static int panel_ext_reset(struct drm_panel *panel, int on)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 
 	ctx->reset_gpio =
 		devm_gpiod_get(ctx->dev, "reset", GPIOD_OUT_HIGH);
@@ -1181,7 +1181,7 @@ static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb,
 
 	struct mtk_dsi *mtk_dsi = (struct mtk_dsi *)dsi;
 	struct drm_panel *panel = mtk_dsi->panel;
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("%s: panel is NULL\n", __func__);
@@ -1299,7 +1299,7 @@ static struct LCM_setting_table mode_fhdp_setting[] = {
 static void mode_switch_to_120(struct drm_panel *panel,
 	enum MTK_PANEL_MODE_SWITCH_STAGE stage)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	pr_info("%s state = %d\n", __func__, stage);
 	if (stage == BEFORE_DSI_POWERDOWN) {
 		push_table(ctx, mode_120hz_setting,
@@ -1311,7 +1311,7 @@ static void mode_switch_to_120(struct drm_panel *panel,
 static void mode_switch_to_60(struct drm_panel *panel,
 	enum MTK_PANEL_MODE_SWITCH_STAGE stage)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	pr_info("%s state = %d\n", __func__, stage);
 	if (stage == BEFORE_DSI_POWERDOWN) {
 		push_table(ctx, mode_60hz_setting,
@@ -1323,7 +1323,7 @@ static void mode_switch_to_60(struct drm_panel *panel,
 static void mode_switch_to_wqhd(struct drm_panel *panel,
 	enum MTK_PANEL_MODE_SWITCH_STAGE stage)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	pr_info("%s state = %d\n", __func__, stage);
 	if (stage == BEFORE_DSI_POWERDOWN) {
 		push_table(ctx, mode_wqhd_setting,
@@ -1335,7 +1335,7 @@ static void mode_switch_to_wqhd(struct drm_panel *panel,
 static void mode_switch_to_fhdp(struct drm_panel *panel,
 	enum MTK_PANEL_MODE_SWITCH_STAGE stage)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	pr_info("%s state = %d\n", __func__, stage);
 	if (stage == BEFORE_DSI_POWERDOWN) {
 		push_table(ctx, mode_fhdp_setting,
@@ -1393,7 +1393,7 @@ static int mode_switch(struct drm_panel *panel,
 #ifdef CONFIG_MI_DISP
 static void lcm_panel_init(struct drm_panel *panel)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 
 	pr_info("%s: +\n", __func__);
 	if (ctx->prepared) {
@@ -1445,7 +1445,7 @@ err:
 
 static bool get_lcm_initialized(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	bool ret = false;
 
 	if (!panel) {
@@ -1462,7 +1462,7 @@ err:
 static int panel_get_panel_info(struct drm_panel *panel, char *buf)
 {
 	int count = 0;
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("%s: panel is NULL\n", __func__);
@@ -1512,7 +1512,7 @@ static void panel_set_dc_backlight(struct drm_panel *panel, int brightness)
 
 static int panel_set_doze_brightness(struct drm_panel *panel, int doze_brightness)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	int ret;
 	char level2_key_enable_cmd0[] = {0xF0, 0x5A, 0x5A};
@@ -1699,7 +1699,7 @@ exit :
 static int panel_get_doze_brightness(struct drm_panel *panel, u32 *doze_brightness)
 {
 	int count = 0;
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	if (!panel) {
 		pr_err("invalid params\n");
 		return -EAGAIN;
@@ -1712,7 +1712,7 @@ static int panel_get_doze_brightness(struct drm_panel *panel, u32 *doze_brightne
 
 static void panel_set_dc(struct drm_panel *panel, bool enable)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("%s; panel is NULL\n", __func__);
@@ -1740,7 +1740,7 @@ static void panel_set_dc_threshold(struct drm_panel *panel, int dc_threshold)
 
 static bool panel_get_dc(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("%s; panel is NULL\n", __func__);
@@ -1754,7 +1754,7 @@ static bool panel_get_dc(struct drm_panel *panel)
 static int panel_set_dc_crc(struct drm_panel *panel, int hw_brightness_evel,
 	int crc_coef0, int crc_coef1)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	int i = 0;
 	int crc_level = 255;
@@ -1856,7 +1856,7 @@ err:
 static int panel_set_dc_crc_bl_pack(struct drm_panel *panel, int hw_brightness_evel,
 	int crc_coef0, int crc_coef1)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	int i = 0;
 	int crc_level = 255;
@@ -1959,7 +1959,7 @@ err:
 
 static int panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	int i = 0;
 	int crc_level = 255;
@@ -2033,7 +2033,7 @@ static int panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
 	cmd_msg.tx_buf[8] = crc_level_write_cmd8;
 	cmd_msg.tx_len[8] = ARRAY_SIZE(crc_level_write_cmd8);
 
-	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, true, need_lock);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2044,7 +2044,7 @@ err:
 
 static int panel_set_dc_crc_off(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	char crc_level_write_cmd0[] = {0xF0, 0x5A, 0x5A};
 	char crc_level_write_cmd1[] = {0x92, 0x00};
@@ -2100,7 +2100,7 @@ err:
 
 static int panel_set_gir_on(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	char gir_on_write_cmd0[] = {0xF0, 0x5A, 0x5A};
 	char gir_on_write_cmd1[] = {0xB0, 0x01, 0x52, 0x92};
@@ -2159,7 +2159,7 @@ err:
 
 static int panel_set_gir_off(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = -1;
 	char gir_off_write_cmd0[] = {0xF0, 0x5A, 0x5A};
 	char gir_off_write_cmd1[] = {0xB0, 0x01, 0x52, 0x92};
@@ -2217,7 +2217,7 @@ err:
 
 static int panel_get_gir_status(struct drm_panel *panel)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("%s; panel is NULL\n", __func__);
@@ -2232,7 +2232,7 @@ static int panel_get_gir_status(struct drm_panel *panel)
 static int panel_get_dynamic_fps(struct drm_panel *panel, u32 *fps)
 {
 	int ret = 0;
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel || !fps) {
 		pr_err("%s: panel or fps is NULL\n", __func__);
@@ -2248,7 +2248,7 @@ err:
 
 static int panel_get_max_brightness_clone(struct drm_panel *panel, u32 *max_brightness_clone)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	if (!panel) {
 		pr_err("invalid params\n");
@@ -2263,7 +2263,7 @@ static int panel_get_max_brightness_clone(struct drm_panel *panel, u32 *max_brig
 
 static void panel_elvss_control(struct drm_panel *panel, bool en)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 
 	int ret;
 	char level2_key_enable_cmd0[] = {0xF0, 0x5A, 0x5A};
@@ -2321,7 +2321,7 @@ int panel_get_wp_info(struct drm_panel *panel, char *buf, size_t size)
 	 * 	BIT[13-14] = Lux */
 	static uint16_t lux = 0, wx = 0, wy = 0;
 	int i, ret = 0, count = 0;
-	struct lcm *ctx = NULL;
+	struct l11a_lcm *ctx = NULL;
 	u8 tx_buf[] = {0xA1, 0xA8};
 	u8 rx_buf[16] = {0x00};
 	struct mtk_ddic_dsi_msg cmds[] = {
@@ -2422,7 +2422,7 @@ err:
 
 static int panel_set_spr_status(struct drm_panel *panel, int status)
 {
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	int ret = 0;
 	char spr_status_cmd0[] = {0xF0, 0x5A, 0x5A};
 	char spr_status_cmd1[] = {0xB0, 0x01, 0x1D, 0x92};
@@ -2482,7 +2482,7 @@ err:
 static int panel_doze_enable(struct drm_panel *panel,
 	void *dsi, dcs_write_gce cb, void *handle)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	char display_off_tb[] = {0x28, 0x00};
 	char backlight_off_tb[] = {0x51, 0x00, 0x00};
 	char level2_key_enable_tb[] = {0xF0, 0x5A, 0x5A};
@@ -2512,7 +2512,7 @@ static int panel_doze_enable(struct drm_panel *panel,
 static int panel_doze_disable(struct drm_panel *panel,
 	void *dsi, dcs_write_gce cb, void *handle)
 {
-	struct lcm *ctx = panel_to_lcm(panel);
+	struct l11a_lcm *ctx = panel_to_lcm(panel);
 	char level2_key_enable_tb[] = {0xF0, 0x5A, 0x5A};
 	char aod2normal_tb[] = {0x53, 0x28}; // aod to normal mode
 	char backlightoff[] = {0x51, 0x00, 0x00};
@@ -2646,11 +2646,11 @@ static const struct drm_panel_funcs lcm_drm_funcs = {
 static int lcm_probe(struct mipi_dsi_device *dsi)
 {
 	struct device *dev = &dsi->dev;
-	struct lcm *ctx;
+	struct l11a_lcm *ctx;
 	struct device_node *backlight;
 	int ret;
 
-	ctx = devm_kzalloc(dev, sizeof(struct lcm), GFP_KERNEL);
+	ctx = devm_kzalloc(dev, sizeof(struct l11a_lcm), GFP_KERNEL);
 	if (!ctx)
 		return -ENOMEM;
 
@@ -2730,7 +2730,7 @@ static int lcm_probe(struct mipi_dsi_device *dsi)
 
 static void lcm_remove(struct mipi_dsi_device *dsi)
 {
-	struct lcm *ctx = mipi_dsi_get_drvdata(dsi);
+	struct l11a_lcm *ctx = mipi_dsi_get_drvdata(dsi);
 #if defined(CONFIG_MTK_PANEL_EXT)
 	struct mtk_panel_ctx *ext_ctx = find_panel_ctx(&ctx->panel);
 #endif
