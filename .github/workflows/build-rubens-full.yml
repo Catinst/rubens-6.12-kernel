@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/gki-device-cache
-          key: gki-device-6.12.58-snow-v1
+          key: gki-device-6.12.58-snow-a15-v1
 
       - name: Unpack GKI device output (or build if cache miss)
         run: |
@@ -106,7 +106,7 @@ jobs:
             JOBS=$(nproc)
             bash kernel/xaga/scripts/gki-reference.sh config
             JOBS="$JOBS" bash kernel/xaga/scripts/gki-reference.sh build
-            JOBS="$JOBS" RUBENS_LOCALVERSION="-android16-6-Snow-g67fe3c9df146-4k" KBUILD_BUILD_USER=Snow KBUILD_BUILD_HOST=rubens bash kernel/xaga/scripts/gki-device-build.sh
+            JOBS="$JOBS" RUBENS_LOCALVERSION="-android15-6-Snow-g67fe3c9df146-4k" KBUILD_BUILD_USER=Snow KBUILD_BUILD_HOST=rubens bash kernel/xaga/scripts/gki-device-build.sh
           fi
           ls -la out/gki-device/Module.symvers out/gki-device/arch/arm64/boot/Image
 
