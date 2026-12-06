@@ -62,7 +62,7 @@ jobs:
             security/selinux/avc.o
           make -C "$PWD/kernel-6.12" O="$PWD/out/gki-device" \
             ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
-            M=/tmp/KernelSU/kernel CONFIG_KSU=m \
+            M=/tmp/KernelSU/kernel CONFIG_KSU=m KBUILD_MODPOST_WARN=1 \
             -j"$(nproc)" modules
           mkdir -p out/ksu
           cp /tmp/KernelSU/kernel/kernelsu.ko out/ksu/kernelsu.ko
