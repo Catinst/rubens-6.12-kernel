@@ -35,6 +35,8 @@
 #ifdef CONFIG_MI_DISP
 #include "../mediatek/mediatek_v2/mi_disp/mi_panel_ext.h"
 #include "../mediatek/mediatek_v2/mi_disp/mi_dsi_panel.h"
+#include "../mediatek/mediatek_v2/mtk_drm_crtc.h"
+#include "../mediatek/mediatek_v2/mtk_dsi.h"
 #else
 #ifndef DOZE_TO_NORMAL
 #define DOZE_TO_NORMAL 0
@@ -157,7 +159,7 @@ static int lcm_dcs_read(struct lcm *ctx, u8 cmd, void *data, size_t len)
 
 	ret = mipi_dsi_dcs_read(dsi, cmd, data, len);
 	if (ret < 0) {
-		dev_err(ctx->dev, "error %d reading dcs seq:(%#x)\n", ret, cmd);
+		dev_err(ctx->dev, "error %zd reading dcs seq:(%#x)\n", ret, cmd);
 		ctx->error = ret;
 	}
 
@@ -697,7 +699,7 @@ static int  lcm_get_panel_id(struct lcm *ctx)
 	return ret;
 }
 
-static bool lcm_panel_is_p0()
+static bool lcm_panel_is_p0(void)
 {
 	if (id1 == 0x01 || id1 == 0x12 || id1 == 0x43 || id1 ==0x54 || id1 ==0x85)
 		return true;
@@ -1182,7 +1184,7 @@ static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb,
 	struct lcm *ctx;
 
 	if (!panel) {
-		pr_err(": panel is NULL\n", __func__);
+		pr_err("%s: panel is NULL\n", __func__);
 		return -1;
 	}
 	ctx = panel_to_lcm(panel);
@@ -1447,7 +1449,7 @@ static bool get_lcm_initialized(struct drm_panel *panel)
 	bool ret = false;
 
 	if (!panel) {
-		pr_err(": panel is NULL\n", __func__);
+		pr_err("%s: panel is NULL\n", __func__);
 		goto err;
 	}
 
@@ -1463,7 +1465,7 @@ static int panel_get_panel_info(struct drm_panel *panel, char *buf)
 	struct lcm *ctx;
 
 	if (!panel) {
-		pr_err(": panel is NULL\n", __func__);
+		pr_err("%s: panel is NULL\n", __func__);
 		return -EAGAIN;
 	}
 
@@ -1502,7 +1504,7 @@ static void panel_set_dc_backlight(struct drm_panel *panel, int brightness)
 	cmd_msg.tx_buf[0] = brightness_cmd0;
 	cmd_msg.tx_len[0] = ARRAY_SIZE(brightness_cmd0);
 
-	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, false, false);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, false);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -1607,7 +1609,7 @@ static int panel_set_doze_brightness(struct drm_panel *panel, int doze_brightnes
 	}
 
 	pr_info("%s+ new doze_brightness:%d doze_enable:%d,\n", __func__, doze_brightness, atomic_read(&doze_enable));
-	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, false);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -1625,7 +1627,7 @@ static int panel_set_doze_brightness(struct drm_panel *panel, int doze_brightnes
 		cmd_msg.tx_cmd_num = 1;
 
 		msleep(80);
-		ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, false);
+		ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 		if (ret != 0) {
 			DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 		}
@@ -1651,7 +1653,7 @@ static int panel_set_doze_brightness(struct drm_panel *panel, int doze_brightnes
 			cmd_msg.tx_cmd_num = 4;
 
 			msleep(80);
-			ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, false);
+			ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 			if (ret != 0) {
 				DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 			}
@@ -1680,7 +1682,7 @@ static int panel_set_doze_brightness(struct drm_panel *panel, int doze_brightnes
 		cmd_msg.tx_buf[4] = level2_key_disable_cmd3;
 		cmd_msg.tx_len[4] = ARRAY_SIZE(level2_key_disable_cmd3);
 		cmd_msg.tx_cmd_num = 5;
-		ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, false);
+		ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 		if (ret != 0) {
 			DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 		}
@@ -1770,8 +1772,6 @@ static int panel_set_dc_crc(struct drm_panel *panel, int hw_brightness_evel,
 		.channel = 1,
 		.flags = 2,
 		.tx_cmd_num = 9,
-		.is_package = 1,
-		.is_hs = 1,
 	};
 
 	pr_info("%s hw_brightness_evel = %d, crc_coef0 = %d, crc_coef1 = %d",
@@ -1841,7 +1841,7 @@ static int panel_set_dc_crc(struct drm_panel *panel, int hw_brightness_evel,
 	cmd_msg.tx_buf[8] = crc_level_write_cmd8;
 	cmd_msg.tx_len[8] = ARRAY_SIZE(crc_level_write_cmd8);
 
-	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, true);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -1977,8 +1977,6 @@ static int panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
 		.channel = 1,
 		.flags = 2,
 		.tx_cmd_num = 9,
-                .is_package = 1,
-                .is_hs = 1,
 	};
 
 	if (!panel) {
@@ -2035,7 +2033,7 @@ static int panel_restore_crc_level(struct drm_panel *panel, bool need_lock)
 	cmd_msg.tx_buf[8] = crc_level_write_cmd8;
 	cmd_msg.tx_len[8] = ARRAY_SIZE(crc_level_write_cmd8);
 
-	ret = mtk_ddic_dsi_send_cmd_queue(&cmd_msg, true, true, need_lock);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, true, need_lock);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2088,7 +2086,7 @@ static int panel_set_dc_crc_off(struct drm_panel *panel)
 	cmd_msg.tx_buf[4] = crc_level_write_cmd4;
 	cmd_msg.tx_len[4] = ARRAY_SIZE(crc_level_write_cmd4);
 
-	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true, false);
+	ret = mtk_ddic_dsi_send_cmd(&cmd_msg, true);
 	if (ret != 0) {
 		DDPPR_ERR("%s: failed to send ddic cmd\n", __func__);
 	}
@@ -2552,7 +2550,6 @@ static struct mtk_panel_funcs ext_funcs = {
 	.set_doze_brightness = panel_set_doze_brightness,
 	.get_doze_brightness = panel_get_doze_brightness,
 	.panel_set_dc = panel_set_dc,
-	.panel_get_dc = panel_get_dc,
 	.panel_set_gir_on = panel_set_gir_on,
 	.panel_set_gir_off = panel_set_gir_off,
 	.panel_get_gir_status = panel_get_gir_status,
@@ -2561,12 +2558,6 @@ static struct mtk_panel_funcs ext_funcs = {
 	.panel_elvss_control = panel_elvss_control,
 	.get_wp_info = panel_get_wp_info,
 	.set_spr_status = panel_set_spr_status,
-	.panel_set_dc_crc = panel_set_dc_crc,
-	.panel_set_dc_crc_bl_pack = panel_set_dc_crc_bl_pack,
-	.panel_restore_crc_level = panel_restore_crc_level,
-	.panel_set_dc_crc_off = panel_set_dc_crc_off,
-	.set_dc_backlight = panel_set_dc_backlight,
-	.set_dc_threshold = panel_set_dc_threshold,
 #endif
 };
 #endif
