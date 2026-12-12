@@ -1218,7 +1218,6 @@ void kalP2PIndicateScanDone(struct GLUE_INFO *prGlueInfo,
 		if ((prP2pGlueDevInfo->prScanRequest != NULL)
 			&& (prGlueInfo->prAdapter->fgIsP2PRegistered == TRUE)) {
 			prScanRequest = prP2pGlueDevInfo->prScanRequest;
-			kalCfg80211ScanDone(prScanRequest, fgIsAbort);
 			prP2pGlueDevInfo->prScanRequest = NULL;
 		}
 		GLUE_RELEASE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
@@ -1227,10 +1226,12 @@ void kalP2PIndicateScanDone(struct GLUE_INFO *prGlueInfo,
 			&& (prGlueInfo->prAdapter->fgIsP2PRegistered == TRUE)) {
 
 			/* report all queued beacon/probe response frames
-			 * to upper layer
+			 * to upper layer before signalling scan_done
 			 */
 			scanReportBss2Cfg80211(prGlueInfo->prAdapter,
 				BSS_TYPE_P2P_DEVICE, NULL);
+
+			kalCfg80211ScanDone(prScanRequest, fgIsAbort);
 
 			DBGLOG(INIT, TRACE, "DBG:p2p_cfg_scan_done\n");
 		}

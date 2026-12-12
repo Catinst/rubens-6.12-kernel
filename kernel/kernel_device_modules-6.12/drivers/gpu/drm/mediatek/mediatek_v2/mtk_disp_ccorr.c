@@ -957,6 +957,11 @@ static void disp_ccorr_get_property_value(struct mtk_ddp_comp *comp, struct devi
 	if (ret)
 		PQ_ERR("read ccorr_number failed\n");
 
+	ret = of_property_read_u32(node, "ccorr-linear-per-pipe",
+			&primary_data->disp_ccorr_caps.ccorr_linear);
+	if (ret)
+		PQ_ERR("read ccorr-linear-per-pipe failed\n");
+
 	ret = of_property_read_u32(node, "ccorr-linear", &(ccorr_data->is_linear));
 	if (ret)
 		PQ_ERR("read ccorr-linear failed\n");

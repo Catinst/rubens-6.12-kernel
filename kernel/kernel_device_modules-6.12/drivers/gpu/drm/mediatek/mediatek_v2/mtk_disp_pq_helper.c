@@ -1265,13 +1265,6 @@ static int disp_pq_legacy_config_comp(struct mtk_ddp_comp *comp, struct cmdq_pkt
 		lut->bin_num = bins > 0 ? bins : 17;
 		break;
 	}
-	case PQ_CCORR_SET_CCORR: {
-		struct DRM_DISP_CCORR_COEF_T *coef = data;
-
-		/* 5.10 passes hw_id where 6.12 expects the pipe's linearity. */
-		coef->linear = comp_to_ccorr(comp)->is_linear;
-		break;
-	}
 	case PQ_C3D_BYPASS:
 	case PQ_GAMMA_BYPASS_GAMMA:
 	case PQ_COLOR_BYPASS:
@@ -1619,6 +1612,23 @@ static int disp_pq_legacy_frame(struct drm_crtc *crtc,
 		if (!ret && cmd == PQ_AAL_SET_PARAM &&
 		    usize == offsetof(struct DISP_AAL_PARAM, dre30_gain))
 			disp_pq_legacy_aal_param(request.data);
+		if (!ret && cmd == PQ_CCORR_SET_CCORR) {
+			struct DRM_DISP_CCORR_COEF_T *coef = request.data;
+			struct mtk_ddp_comp *ccorr_comp =
+				mtk_ddp_comp_sel_in_cur_crtc_path(to_mtk_crtc(crtc),
+								  MTK_DISP_CCORR, 0);
+			u32 linear_caps = 0x10U;
+			u32 id = coef->hw_id;
+
+			if (ccorr_comp && comp_to_ccorr(ccorr_comp)->primary_data &&
+			    comp_to_ccorr(ccorr_comp)->primary_data->disp_ccorr_caps.ccorr_linear)
+				linear_caps = comp_to_ccorr(ccorr_comp)->primary_data->disp_ccorr_caps.ccorr_linear;
+
+			if (id >= 2)
+				ret = -EINVAL;
+			else
+				coef->linear = (linear_caps >> (id * 4)) & 1;
+		}
 	}
 	if (!ret)
 		ret = disp_pq_submit_frame(crtc, NULL, &request, 1, 2,
