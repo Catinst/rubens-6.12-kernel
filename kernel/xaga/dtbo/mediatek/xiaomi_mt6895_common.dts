@@ -11861,6 +11861,10 @@
 		clock-names = "btifc","apdmac";
 	};
 
+	fingerprint: fingerprint {
+		compatible = "mediatek,fpc1022", "mediatek,goodix-fp";
+	};
+
 	connscp: connscp {
 		compatible = "mediatek,mt6895-conn_scp";
 		scp-shm-addr = <0x0 0x0>;

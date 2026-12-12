@@ -1473,7 +1473,7 @@ static int disp_pq_legacy_frame(struct drm_crtc *crtc,
 			disp_pq_legacy_aal_param(request.data);
 	}
 	if (!ret)
-		ret = disp_pq_submit_frame(crtc, NULL, &request, 1, CHECK_TRIGGER_DELAY,
+		ret = disp_pq_submit_frame(crtc, NULL, &request, 1, 2,
 					   true, true);
 	kfree(request.data);
 	return ret;

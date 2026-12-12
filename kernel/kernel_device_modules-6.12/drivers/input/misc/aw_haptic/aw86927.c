@@ -3865,14 +3865,30 @@ static void aw86927_ram_loaded(const struct firmware *cont, void *context)
 	int i = 0;
 	int ret = 0;
 	unsigned short check_sum = 0;
+#ifdef AW_RAM_UPDATE_DELAY
+	static int ram_retry_cnt;
+#endif
 
 	aw_info("%s enter\n", __func__);
 	if (!cont) {
 		aw_err("%s: failed to read %s\n", __func__,
 			   awinic_ram_name);
 		release_firmware(cont);
+#ifdef AW_RAM_UPDATE_DELAY
+		if (ram_retry_cnt < 30) {
+			ram_retry_cnt++;
+			aw_info("%s: retry %d/30 loading %s in 1000ms\n",
+				__func__, ram_retry_cnt, awinic_ram_name);
+			queue_delayed_work(aw86927->work_queue,
+					   &aw86927->ram_work,
+					   msecs_to_jiffies(1000));
+		}
+#endif
 		return;
 	}
+#ifdef AW_RAM_UPDATE_DELAY
+	ram_retry_cnt = 0;
+#endif
 	aw_info("%s: loaded %s - size: %zu bytes\n", __func__,
 		    awinic_ram_name, cont ? cont->size : 0);
 /*
