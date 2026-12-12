@@ -11940,15 +11940,21 @@ EXPORT_SYMBOL(mtk_drm_compat_ioctl);
 static long mtk_drm_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	if (_IOC_TYPE(cmd) == DRM_IOCTL_BASE &&
-		_IOC_DIR(cmd) == (_IOC_READ | _IOC_WRITE) &&
 		of_machine_is_compatible("mediatek,MT6895") &&
 		of_property_read_bool(of_root, "xaga,dt-ver")) {
-		if (DRM_IOCTL_NR(cmd) == DRM_COMMAND_BASE + DRM_MTK_LAYERING_RULE &&
-			_IOC_SIZE(cmd) == sizeof(struct xaga_layering_info))
-			return mtk_xaga_layering_ioctl(file, arg);
-		if (DRM_IOCTL_NR(cmd) == DRM_COMMAND_BASE + DRM_MTK_MML_GEM_SUBMIT &&
-			_IOC_SIZE(cmd) == sizeof(struct xaga_mml_submit))
-			return mtk_xaga_mml_submit_ioctl(file, arg);
+		long pq_ret;
+
+		if (_IOC_DIR(cmd) == (_IOC_READ | _IOC_WRITE)) {
+			if (DRM_IOCTL_NR(cmd) == DRM_COMMAND_BASE + DRM_MTK_LAYERING_RULE &&
+				_IOC_SIZE(cmd) == sizeof(struct xaga_layering_info))
+				return mtk_xaga_layering_ioctl(file, arg);
+			if (DRM_IOCTL_NR(cmd) == DRM_COMMAND_BASE + DRM_MTK_MML_GEM_SUBMIT &&
+				_IOC_SIZE(cmd) == sizeof(struct xaga_mml_submit))
+				return mtk_xaga_mml_submit_ioctl(file, arg);
+		}
+		pq_ret = mtk_xaga_legacy_pq_ioctl(file, cmd, arg);
+		if (pq_ret != -ENOIOCTLCMD)
+			return pq_ret;
 	}
 	return drm_ioctl(file, cmd, arg);
 }

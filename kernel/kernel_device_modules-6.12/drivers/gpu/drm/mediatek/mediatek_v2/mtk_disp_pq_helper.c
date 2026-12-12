@@ -10,6 +10,8 @@
 #include <linux/of_irq.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
+#include <drm/drm_file.h>
+#include <drm/drm_ioctl.h>
 
 #ifndef DRM_CMDQ_DISABLE
 #include <linux/soc/mediatek/mtk-cmdq-ext.h>
@@ -165,9 +167,9 @@ const struct pq_cmd_prop g_pq_cmd_map[] = {
 //	{PQ_CHIST_GET,                       0,                                            0,},
 	{PQ_COLOR_READ_REG,                  sizeof(struct DISP_READ_REG),                 PQ_CMD_RW,},
 	{PQ_COLOR_READ_SW_REG,               sizeof(struct DISP_READ_REG),                 PQ_CMD_RW,},
-//	{PQ_CCORR_GET_IRQ,                   0,                                            0,},
+	{PQ_CCORR_GET_IRQ,                   sizeof(unsigned int),                         PQ_CMD_RW,},
 	{PQ_CCORR_GET_PQ_CAPS,               sizeof(struct mtk_drm_pq_caps_info),          PQ_CMD_RW,},
-//	{PQ_C3D_GET_IRQ,                     0,                                            0,},
+	{PQ_C3D_GET_IRQ,                     sizeof(unsigned int),                         PQ_CMD_RW,},
 //	{PQ_C3D_GET_IRQ_STATUS,              0,                                            0,},
 	{PQ_C3D_GET_BIN_NUM,                 sizeof(int),                                  PQ_CMD_RW,},
 	{PQ_C3D_GET_LUT_BIT,                 sizeof(int),                                  PQ_CMD_RW,},
@@ -920,6 +922,77 @@ err:
 		kfree(kdata);
 	}
 	return ret;
+}
+
+/* RUBENS-PORT: Bridge stock 5.10 MediaTek PQ DRM IOCTLs (0x1D..0x51) into
+ * 6.12 mtk_drm_ioctl_pq_proxy() so HyperOS/Android 12 vendor PQ services
+ * can control color modes (Original/Vivid/Saturated), CCORR, Gamma, AAL, C3D.
+ */
+long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct drm_file *file_priv = file->private_data;
+	struct drm_device *dev;
+	struct drm_crtc *crtc;
+	struct mtk_drm_pq_proxy_ctl proxy;
+	unsigned int nr = DRM_IOCTL_NR(cmd);
+	unsigned int pq_type, pq_cmd;
+
+	if (!file_priv || !file_priv->minor || !file_priv->minor->dev)
+		return -ENODEV;
+	if (nr < DRM_COMMAND_BASE)
+		return -ENOIOCTLCMD;
+
+	switch (nr - DRM_COMMAND_BASE) {
+	case 0x1D: pq_type = MTK_DISP_PQ_GAMMA;     pq_cmd = PQ_GAMMA_SET_12BIT_GAMMALUT; break;
+	case 0x1F: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_VIRTUAL_SET_PROPERTY;     break;
+	case 0x20: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_SET_CCORR;          break;
+	case 0x21: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_EVENTCTL;           break;
+	case 0x22: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_GET_IRQ;            break;
+	case 0x23: pq_type = MTK_DISP_PQ_GAMMA;     pq_cmd = PQ_GAMMA_SET_GAMMALUT;       break;
+	case 0x24: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQPARAM;        break;
+	case 0x25: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQINDEX;        break;
+	case 0x26: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_COLOR_REG;      break;
+	case 0x27: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_MUTEX_CONTROL;      break;
+	case 0x28: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_COLOR_READ_REG;           break;
+	case 0x29: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_COLOR_WRITE_REG;          break;
+	case 0x2A: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_BYPASS;             break;
+	case 0x2B: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_WINDOW;         break;
+	case 0x2E: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_COLOR_READ_SW_REG;        break;
+	case 0x2F: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_COLOR_WRITE_SW_REG;       break;
+	case 0x30: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_INIT_REG;             break;
+	case 0x31: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_GET_HIST;             break;
+	case 0x32: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_SET_PARAM;            break;
+	case 0x33: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_EVENTCTL;             break;
+	case 0x34: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_INIT_DRE30;           break;
+	case 0x35: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_GET_SIZE;             break;
+	case 0x40: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_GET_BIN_NUM;          break;
+	case 0x41: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_GET_IRQ;              break;
+	case 0x42: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_EVENTCTL;             break;
+	case 0x43: pq_type = MTK_DISP_PQ_DITHER;    pq_cmd = PQ_DITHER_SET_DITHER_PARAM;  break;
+	case 0x44: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_SET_LUT;              break;
+	case 0x45: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_BYPASS;               break;
+	case 0x49: pq_type = MTK_DISP_PQ_GAMMA;     pq_cmd = PQ_GAMMA_BYPASS_GAMMA;       break;
+	case 0x50: pq_type = MTK_DISP_PQ_TDSHP;     pq_cmd = PQ_TDSHP_SET_REG;            break;
+	case 0x51: pq_type = MTK_DISP_PQ_TDSHP;     pq_cmd = PQ_TDSHP_GET_SIZE;           break;
+	default:
+		return -ENOIOCTLCMD;
+	}
+
+	dev = file_priv->minor->dev;
+	crtc = list_first_entry_or_null(&dev->mode_config.crtc_list,
+					struct drm_crtc, head);
+	if (!crtc)
+		return -ENODEV;
+
+	memset(&proxy, 0, sizeof(proxy));
+	proxy.crtc_id = crtc->base.id;
+	proxy.cmd = (pq_type << 16) | pq_cmd;
+	proxy.size = _IOC_SIZE(cmd);
+	proxy.data = (void *)arg;
+
+	pr_info_once("[RUBENS-PQ] bridged 5.10 legacy PQ DRM ioctl 0x%x -> pq_type=%u pq_cmd=%u\n",
+		     nr - DRM_COMMAND_BASE, pq_type, pq_cmd);
+	return mtk_drm_ioctl_pq_proxy(dev, &proxy, file_priv);
 }
 
 bool is_pq_frame_cfg_need_wait_done(struct mtk_drm_crtc *mtk_crtc,

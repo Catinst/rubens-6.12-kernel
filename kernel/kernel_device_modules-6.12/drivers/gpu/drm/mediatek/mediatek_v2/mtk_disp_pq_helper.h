@@ -67,6 +67,8 @@ int mtk_drm_ioctl_pq_frame_config(struct drm_device *dev, void *data,
 	struct drm_file *file_priv);
 int mtk_drm_ioctl_pq_proxy(struct drm_device *dev, void *data,
 	struct drm_file *file_priv);
+long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd,
+	unsigned long arg);
 int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_handle,
 	void *data, bool user_lock);
 int disp_pq_helper_fill_comp_pipe_info(struct mtk_ddp_comp *comp, int *path_order,

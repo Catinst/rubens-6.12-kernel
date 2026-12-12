@@ -27,6 +27,7 @@
 #include <linux/types.h>
 #include <linux/watchdog.h>
 #include <linux/interrupt.h>
+#include <linux/reboot.h>
 
 #define WDT_MAX_TIMEOUT		31
 #define WDT_MIN_TIMEOUT		2
@@ -65,6 +66,10 @@ struct mtk_wdt_dev {
 	void __iomem *wdt_base;
 	spinlock_t lock; /* protects WDT_SWSYSRST reg */
 	struct reset_controller_dev rcdev;
+	struct notifier_block reboot_nb;
+	struct device_node *reboot_mode_np;
+	u32 reboot_mode_offset;
+	u32 reboot_mode_mask;
 };
 
 struct mtk_wdt_data {
@@ -324,6 +329,34 @@ static const struct watchdog_ops mtk_wdt_ops = {
 	.restart	= mtk_wdt_restart,
 };
 
+static int mtk_wdt_reboot_notify(struct notifier_block *nb,
+				 unsigned long action, void *data)
+{
+	struct mtk_wdt_dev *mtk_wdt = container_of(nb, struct mtk_wdt_dev, reboot_nb);
+	const char *cmd = data;
+	char prop[64];
+	u32 magic = 0, val;
+	int i, pos = 5;
+
+	if (action != SYS_RESTART || !mtk_wdt->reboot_mode_np || !cmd || !cmd[0])
+		return NOTIFY_DONE;
+
+	memcpy(prop, "mode-", 5);
+	for (i = 0; cmd[i] && pos < (int)sizeof(prop) - 1; i++)
+		prop[pos++] = (cmd[i] == ' ') ? '-' : cmd[i];
+	prop[pos] = '\0';
+
+	if (of_property_read_u32(mtk_wdt->reboot_mode_np, prop, &magic))
+		return NOTIFY_DONE;
+
+	val = readl(mtk_wdt->wdt_base + mtk_wdt->reboot_mode_offset);
+	val = (val & ~mtk_wdt->reboot_mode_mask) | (magic & mtk_wdt->reboot_mode_mask);
+	writel(val, mtk_wdt->wdt_base + mtk_wdt->reboot_mode_offset);
+	pr_info("mtk-wdt: reboot-mode '%s' -> magic 0x%x (reg+0x%x = 0x%x)\n",
+		prop, magic, mtk_wdt->reboot_mode_offset, val);
+	return NOTIFY_DONE;
+}
+
 static int mtk_wdt_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -387,6 +420,29 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 						       wdt_data->toprgu_sw_rst_num);
 		if (err)
 			return err;
+	}
+
+	/* RUBENS-PORT: Handle DT reboot-mode child directly inside mtk_wdt so
+	 * adb reboot bootloader / recovery writes the magic to WDT NONRST_REG2
+	 * even when syscon-reboot-mode is not built into the GKI module set.
+	 */
+	mtk_wdt->reboot_mode_np = of_get_child_by_name(dev->of_node, "reboot-mode");
+	if (mtk_wdt->reboot_mode_np) {
+		if (!of_property_read_u32(mtk_wdt->reboot_mode_np, "offset",
+					  &mtk_wdt->reboot_mode_offset)) {
+			if (of_property_read_u32(mtk_wdt->reboot_mode_np, "mask",
+						 &mtk_wdt->reboot_mode_mask))
+				mtk_wdt->reboot_mode_mask = 0xffffffffU;
+			mtk_wdt->reboot_nb.notifier_call = mtk_wdt_reboot_notify;
+			mtk_wdt->reboot_nb.priority = 128;
+			err = devm_register_reboot_notifier(dev, &mtk_wdt->reboot_nb);
+			if (err)
+				dev_warn(dev, "failed to register reboot-mode notifier: %d\n", err);
+			else
+				dev_info(dev, "reboot-mode enabled (offset=0x%x mask=0x%x)\n",
+					 mtk_wdt->reboot_mode_offset,
+					 mtk_wdt->reboot_mode_mask);
+		}
 	}
 	return 0;
 }
