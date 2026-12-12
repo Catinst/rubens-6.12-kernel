@@ -900,12 +900,12 @@ int mtk_drm_ioctl_pq_proxy(struct drm_device *dev, void *data, struct drm_file *
 				ret = mtk_ddp_comp_pq_ioctl_transact(comp, cmd, kdata,
 									usize);
 				if (ret < 0)
-					PQ_ERR("%s:%d, ioctl transact failed, comp:%d,%d\n",
+					pr_err_ratelimited("[DISP][E][PQ]%s:%d, ioctl transact failed, comp:%d,%d\n",
 						__func__, __LINE__, comp->id, cmd);
 			}
 		}
 	}
-	if (cmd > PQ_GET_CMD_START) {
+	if (ret >= 0 && cmd > PQ_GET_CMD_START) {
 		if (copy_to_user((void __user *)params->data, kdata, out_size) != 0)
 			goto err;
 	}
@@ -947,7 +947,34 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case 0x1F: pq_type = MTK_DISP_VIRTUAL_TYPE; pq_cmd = PQ_VIRTUAL_SET_PROPERTY;     break;
 	case 0x20: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_SET_CCORR;          break;
 	case 0x21: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_EVENTCTL;           break;
-	case 0x22: pq_type = MTK_DISP_PQ_CCORR;     pq_cmd = PQ_CCORR_GET_IRQ;            break;
+	case 0x22: {
+		/* RUBENS-PORT: 6.12 disp_ccorr_ioctl_transact() does not handle
+		 * PQ_CCORR_GET_IRQ (60300); use the blocking disp_ccorr_act_get_irq()
+		 * wait path and convert 12-byte mtk_pq_disp_info to legacy 4-byte u32.
+		 */
+		struct mtk_ddp_comp *comp;
+		struct mtk_pq_disp_info disp_info;
+		unsigned int irq_val;
+		int ret;
+
+		dev = file_priv->minor->dev;
+		crtc = list_first_entry_or_null(&dev->mode_config.crtc_list,
+						struct drm_crtc, head);
+		if (!crtc)
+			return -ENODEV;
+		comp = mtk_ddp_comp_sel_in_cur_crtc_path(
+				to_mtk_crtc(crtc), MTK_DISP_CCORR, 0);
+		if (!comp)
+			return -ENODEV;
+		memset(&disp_info, 0, sizeof(disp_info));
+		ret = disp_ccorr_act_get_irq(comp, &disp_info);
+		if (ret < 0)
+			return ret;
+		irq_val = (unsigned int)disp_info.backlight;
+		if (copy_to_user((void __user *)arg, &irq_val, sizeof(irq_val)))
+			return -EFAULT;
+		return 0;
+	}
 	case 0x23: pq_type = MTK_DISP_PQ_GAMMA;     pq_cmd = PQ_GAMMA_SET_GAMMALUT;       break;
 	case 0x24: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQPARAM;        break;
 	case 0x25: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQINDEX;        break;
@@ -966,7 +993,6 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case 0x34: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_INIT_DRE30;           break;
 	case 0x35: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_GET_SIZE;             break;
 	case 0x40: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_GET_BIN_NUM;          break;
-	case 0x41: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_GET_IRQ;              break;
 	case 0x42: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_EVENTCTL;             break;
 	case 0x43: pq_type = MTK_DISP_PQ_DITHER;    pq_cmd = PQ_DITHER_SET_DITHER_PARAM;  break;
 	case 0x44: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_SET_LUT;              break;
