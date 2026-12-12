@@ -2024,6 +2024,8 @@ int mi_dsi_panel_set_disp_param(struct mtk_dsi *dsi, struct disp_feature_ctl *ct
 		DISP_INFO("DC mode state:%d\n", ctl_temp->feature_val);
 		if (ctl_temp->feature_val == FEATURE_ON){
 			panel_ext->funcs->panel_set_dc(dsi->panel, true);
+			if (panel_ext->funcs->panel_restore_crc_level)
+				panel_ext->funcs->panel_restore_crc_level(dsi->panel, true);
 #if IS_ENABLED(CONFIG_DRM_PANEL_L11_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L2M_38_0A_0A_DSC_CMD)
 #ifdef CONFIG_MI_DISP_SILKY_BRIGHTNESS_CRC
 			{
@@ -2036,6 +2038,8 @@ int mi_dsi_panel_set_disp_param(struct mtk_dsi *dsi, struct disp_feature_ctl *ct
 #endif
 		} else {
 			panel_ext->funcs->panel_set_dc(dsi->panel, false);
+			if (panel_ext->funcs->panel_set_dc_crc_off)
+				panel_ext->funcs->panel_set_dc_crc_off(dsi->panel);
 #if IS_ENABLED(CONFIG_DRM_PANEL_L11_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L2M_38_0A_0A_DSC_CMD)
 #ifdef CONFIG_MI_DISP_SILKY_BRIGHTNESS_CRC
 			mtk_ddp_comp_io_cmd(comp, NULL, SET_DC_SYNC_TE_MODE_OFF, NULL);

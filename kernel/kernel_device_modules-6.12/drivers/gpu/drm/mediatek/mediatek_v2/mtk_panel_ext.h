@@ -826,6 +826,13 @@ struct mtk_panel_funcs {
 	int (*doze_suspend)(struct drm_panel *panel, void *dsi_drv, dcs_write_gce cb, void *handle);
 	int (*doze_suspend_v2)(struct drm_panel *panel, void *dsi_drv, mtk_dsi_ddic_cmd cb, void *handle, struct mtk_dsi_cmd_option *cmd_opt);
 	void (*panel_set_dc)(struct drm_panel *panel, bool enable);
+	bool (*panel_get_dc)(struct drm_panel *panel);
+	void (*set_dc_backlight)(struct drm_panel *panel, int brightness);
+	int (*panel_set_dc_crc)(struct drm_panel *panel, int hw_brightness_evel, int crc_coef0, int crc_coef1);
+	int (*panel_set_dc_crc_bl_pack)(struct drm_panel *panel, int hw_brightness_evel, int crc_coef0, int crc_coef1);
+	int (*panel_set_dc_crc_off)(struct drm_panel *panel);
+	int (*panel_restore_crc_level)(struct drm_panel *panel, bool need_lock);
+	void (*set_dc_threshold)(struct drm_panel *panel, int dc_threshold);
 	void (*panel_set_crc_srgb)(struct drm_panel *panel);
 	void (*panel_set_crc_p3)(struct drm_panel *panel);
 	void (*panel_set_crc_p3_d65)(struct drm_panel *panel);

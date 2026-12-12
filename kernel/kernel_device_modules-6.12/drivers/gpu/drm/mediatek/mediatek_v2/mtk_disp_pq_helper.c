@@ -34,6 +34,7 @@
 #include "mtk_disp_ccorr.h"
 #include "mtk_disp_c3d.h"
 #include "mtk_disp_tdshp.h"
+#include "mtk_dsi.h"
 #include "mtk_disp_aal.h"
 #include "mtk_disp_color.h"
 #include "mtk_disp_dither.h"
@@ -1569,12 +1570,80 @@ static void disp_pq_legacy_aal_param(struct DISP_AAL_PARAM *param)
 	param->cabc_trigger = true;
 }
 
+struct drm_disp_ccorr_dc_tail {
+	u32 crccoef0;
+	u32 crccoef1;
+	u32 dcthreshold;
+};
+
+static void disp_pq_legacy_dc_crc(struct drm_crtc *crtc,
+				  const struct DRM_DISP_CCORR_COEF_T *coef,
+				  const struct drm_disp_ccorr_dc_tail *tail)
+{
+	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
+	struct mtk_ddp_comp *out_comp = mtk_ddp_comp_request_output(mtk_crtc);
+	struct mtk_panel_ext *panel_ext = mtk_crtc->panel_ext;
+	struct mtk_dsi *dsi;
+	struct drm_panel *panel;
+	static bool last_dc_status;
+	static bool need_init_threshold = true;
+	static int last_bl;
+	bool dc_status, dc_changed;
+	int bl = coef->FinalBacklight;
+
+	if (!coef->silky_bright_flag || !out_comp || out_comp->id != DDP_COMPONENT_DSI0 ||
+	    !panel_ext || !panel_ext->funcs || !panel_ext->funcs->panel_get_dc ||
+	    !panel_ext->funcs->panel_set_dc_crc)
+		return;
+
+	dsi = container_of(out_comp, struct mtk_dsi, ddp_comp);
+	panel = dsi->panel;
+	if (!panel)
+		return;
+
+	if (need_init_threshold && tail->dcthreshold && panel_ext->funcs->set_dc_threshold) {
+		panel_ext->funcs->set_dc_threshold(panel, tail->dcthreshold);
+		need_init_threshold = false;
+	}
+
+	dc_status = panel_ext->funcs->panel_get_dc(panel);
+	dc_changed = (dc_status != last_dc_status);
+
+	if (dc_changed && dc_status) {
+		if (bl > 0 && bl < tail->dcthreshold) {
+			if (panel_ext->funcs->panel_set_dc_crc_bl_pack)
+				panel_ext->funcs->panel_set_dc_crc_bl_pack(panel, bl,
+									   tail->crccoef0,
+									   tail->crccoef1);
+			panel_ext->funcs->panel_set_dc_crc(panel, bl,
+							   tail->crccoef0, tail->crccoef1);
+		}
+	} else if (dc_changed && !dc_status) {
+		if (panel_ext->funcs->set_dc_backlight && bl > 0)
+			panel_ext->funcs->set_dc_backlight(panel, bl);
+		if (panel_ext->funcs->panel_set_dc_crc_off)
+			panel_ext->funcs->panel_set_dc_crc_off(panel);
+	} else if (dc_status && bl > 0 && bl < tail->dcthreshold) {
+		panel_ext->funcs->panel_set_dc_crc(panel, bl,
+						   tail->crccoef0, tail->crccoef1);
+	} else if (dc_status && last_bl > 0 && last_bl < tail->dcthreshold &&
+		   bl >= tail->dcthreshold) {
+		panel_ext->funcs->panel_set_dc_crc(panel, bl,
+						   tail->crccoef0, tail->crccoef1);
+	}
+
+	last_dc_status = dc_status;
+	last_bl = bl;
+}
+
 static int disp_pq_legacy_frame(struct drm_crtc *crtc,
 				const struct mtk_drm_pq_proxy_ctl *proxy)
 {
 	struct pq_common_data *pq_data = to_mtk_crtc(crtc)->pq_data;
 	struct mtk_drm_pq_param request = { .cmd = proxy->cmd };
 	const void __user *src = (const void __user *)proxy->data;
+	struct drm_disp_ccorr_dc_tail dc_tail = {};
+	bool has_dc_tail = false;
 	u32 cmd = proxy->cmd & 0xffff;
 	u32 usize = proxy->size;
 	const struct pq_cmd_prop *prop = disp_pq_get_pq_cmd_prop(cmd);
@@ -1628,11 +1697,21 @@ static int disp_pq_legacy_frame(struct drm_crtc *crtc,
 				ret = -EINVAL;
 			else
 				coef->linear = (linear_caps >> (id * 4)) & 1;
+			if (!ret && usize >= sizeof(struct DRM_DISP_CCORR_COEF_T) + sizeof(dc_tail)) {
+				if (!copy_from_user(&dc_tail,
+						    (const u8 __user *)src +
+						    sizeof(struct DRM_DISP_CCORR_COEF_T),
+						    sizeof(dc_tail)))
+					has_dc_tail = true;
+			}
 		}
 	}
-	if (!ret)
+	if (!ret) {
 		ret = disp_pq_submit_frame(crtc, NULL, &request, 1, 2,
 					   true, true);
+		if (!ret && has_dc_tail)
+			disp_pq_legacy_dc_crc(crtc, request.data, &dc_tail);
+	}
 	kfree(request.data);
 	return ret;
 }
