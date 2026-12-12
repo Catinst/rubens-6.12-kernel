@@ -244,11 +244,13 @@ mtk-vcodec-common.ko
 mtk-vcodec-dec-v2.ko
 mtk-vcodec-enc-v2.ko
 mtk_ccuv.ko
+ccd_rpmsg.ko
+mtk_ccd_remoteproc.ko
 mtk-vmm-regulator.ko
 mtk_hcp_isp71.ko
-mtk_imgsys_v4l2.ko
 mtk_imgsys_cmdq_isp71.ko
 mtk_imgsys_isp71.ko
+mtk_imgsys_v4l2.ko
 wl2868c.ko
 pda_drv_mt6895.ko
 camera_af_media.ko
@@ -256,6 +258,8 @@ dw9800v.ko
 camera_eeprom_v4l2.ko
 imgsensor-glue.ko
 imgsensor.ko
+mtk_battery_oc_throttling.ko
+mtk_peak_power_budget.ko
 flashlight.ko
 ktd2687.ko
 jpeg-driver.ko

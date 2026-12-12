@@ -202,8 +202,37 @@ jobs:
           if [ -x kernel/xaga/scripts/build-gpu.sh ]; then
             OUT="$PWD/out/gki-device" JOBS=$(nproc) bash kernel/xaga/scripts/build-gpu.sh || true
           fi
-          # Phase B: Redmi K50 quad-camera sensors, EEPROMs, MT6895 ISP7.1, and V4L2 vcodec
+          # Phase B: Redmi K50 quad-camera sensors, EEPROMs, CCU/HCP/IMGSYS/ISP7.1, and V4L2 vcodec
           JOBS=$(nproc)
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/ccusys \
+            CONFIG_MTK_CCU_RPROC=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            drivers/misc/mediatek/vmm_regulator \
+            CONFIG_MTK_VMM_REGULATOR=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71 \
+            CONFIG_VIDEO_MTK_ISP_HCP_ISP71=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71 \
+            CONFIG_VIDEO_MTK_ISP_IMGSYS_CMDQ_ISP71=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71 \
+            CONFIG_VIDEO_MTK_ISP_IMGSYS_71=m
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/common \
+            CONFIG_VIDEO_MTK_ISP_IMGSYS=m
+          test -s vendor/mediatek/kernel_modules/mtkcam/ccusys/mtk_ccuv.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71/mtk_hcp_isp71.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71/mtk_imgsys_cmdq_isp71.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71/mtk_imgsys_isp71.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/common/mtk_imgsys_v4l2.ko
           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
             bash kernel/xaga/scripts/build-vendor-one.sh \
             ../../vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2 \
@@ -273,6 +302,11 @@ jobs:
             -name "*.ko" 2>/dev/null | sort)
           # Explicitly ensure rubens Phase B authoritative .ko override any 6.12 duplicates
           for auth_ko in \
+            vendor/mediatek/kernel_modules/mtkcam/ccusys/mtk_ccuv.ko \
+            vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71/mtk_hcp_isp71.ko \
+            vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71/mtk_imgsys_cmdq_isp71.ko \
+            vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71/mtk_imgsys_isp71.ko \
+            vendor/mediatek/kernel_modules/mtkcam/imgsys/common/mtk_imgsys_v4l2.ko \
             vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-isp.ko \
             vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-plat-util.ko \
             vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-plat-mt6895.ko \
