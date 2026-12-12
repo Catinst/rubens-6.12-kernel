@@ -209,9 +209,23 @@ jobs:
             ../../vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2 \
             CONFIG_MTK_V4L2_IMGSENSOR=m \
             'CONFIG_CUSTOM_KERNEL_IMGSENSOR="rubensimx582_mipi_raw rubenss5k4h7_mipi_raw rubensgc02m1_mipi_raw rubensimx596_mipi_raw"'
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2
+          if [ ! -s vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2/custom/camera_eeprom_v4l2.ko ]; then
+            (
+              source "$PWD/kernel/xaga/scripts/toolchain.sh"
+              export PATH="${CLANG:-/usr}/bin:$PATH"
+              DM="$PWD/kernel/kernel_device_modules-6.12"
+              OUT="$PWD/out/gki-device"
+              K="$PWD/kernel-6.12"
+              SYMS=$(mktemp "$OUT/camcal-exports.XXXXXX")
+              trap 'rm -f "$SYMS"' EXIT
+              python3 kernel/xaga/scripts/vendor-symbols.py "$DM" "$OUT" \
+                ../../vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2 dummy > "$SYMS"
+              make -C "$K" O="$OUT" M="$PWD/vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2" \
+                LLVM=1 LLVM_IAS=1 ARCH=arm64 \
+                DEVICE_MODULES_PATH="$DM" KCFLAGS="-I$DM/include" \
+                KBUILD_EXTRA_SYMBOLS="$SYMS" KBUILD_MODPOST_WARN=1 -j"$JOBS" modules
+            )
+          fi
           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
             bash kernel/xaga/scripts/build-vendor-one.sh \
             ../../vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera \
