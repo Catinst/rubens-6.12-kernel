@@ -5769,7 +5769,6 @@
 			scp-cores = <1>;
 			vlp-support;
 			vlpck-support;
-			ulposc-cali-alg-ver = <1>;
 			ulposc-cali-ext-phase;
 
 			dvfs-opp =
@@ -5795,7 +5794,7 @@
 			< 62		1>;
 			scp-clk-hw-ver = "v1";
 			ulposc-cali-ver = "v2";
-			ulposc-cali-alg-ver = <0>;
+			ulposc-cali-alg-ver = <1>;
 			ulposc-cali-num = <1>;
 			ulposc-cali-target = <700>;
 			ulposc-cali-config =
