@@ -204,6 +204,15 @@ void scp_show_last_regs(void)
 	pr_notice("[SCP] c0h0_pc_latch = %08x\n", c0_m->pc_latch);
 	pr_notice("[SCP] c0h0_lr_latch = %08x\n", c0_m->lr_latch);
 	pr_notice("[SCP] c0h0_sp_latch = %08x\n", c0_m->sp_latch);
+	if (c0_m->pc >= 0x10 && c0_m->pc + 0x20 <= scpreg.scp_tcmsize) {
+		uint32_t base = (c0_m->pc - 0x10) & ~0x3U;
+		uint32_t insn[8];
+
+		memcpy_from_scp(insn, SCP_TCM + base, sizeof(insn));
+		pr_notice("[SCP] c0h0_tcm[0x%06x]: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+			base, insn[0], insn[1], insn[2], insn[3],
+			insn[4], insn[5], insn[6], insn[7]);
+	}
 	if (scpreg.twohart) {
 		pr_notice("[SCP] c0h1_pc = %08x\n", c0_t1_m->pc);
 		pr_notice("[SCP] c0h1_lr = %08x\n", c0_t1_m->lr);

@@ -399,7 +399,93 @@ static struct notifier_block usb_notifier = {
 	.notifier_call = usb_event,
 };
 
-static int __init mi_thermal_interface_init(void)
+struct compat_cdev {
+	const char *name;
+	unsigned long max_state;
+	unsigned long cur_state;
+	struct thermal_cooling_device *cdev;
+};
+
+/* Linux 6.12 renamed cpufreq cooling devices from thermal-cpufreq-N to
+ * cpufreq-cpuN, and MTK GPU DVFS bypasses Linux devfreq. Provide compat cdevs
+ * so Android ThermalHAL (/vendor/etc/thermal_info_config.json) initializes.
+ */
+static struct compat_cdev compat_cdevs[] = {
+	{ .name = "thermal-devfreq-0", .max_state = 5 },
+	{ .name = "thermal-cpufreq-0", .max_state = 15 },
+	{ .name = "thermal-cpufreq-1", .max_state = 15 },
+};
+
+static bool mi_thermal_ready;
+static int mi_thermal_retries;
+
+static int compat_cdev_get_max_state(struct thermal_cooling_device *cdev,
+		unsigned long *state)
+{
+	struct compat_cdev *cc = cdev->devdata;
+
+	*state = cc->max_state;
+	return 0;
+}
+
+static int compat_cdev_get_cur_state(struct thermal_cooling_device *cdev,
+		unsigned long *state)
+{
+	struct compat_cdev *cc = cdev->devdata;
+
+	*state = cc->cur_state;
+	return 0;
+}
+
+static int compat_cdev_set_cur_state(struct thermal_cooling_device *cdev,
+		unsigned long state)
+{
+	struct compat_cdev *cc = cdev->devdata;
+
+	if (state > cc->max_state)
+		return -EINVAL;
+	cc->cur_state = state;
+	return 0;
+}
+
+static const struct thermal_cooling_device_ops compat_cdev_ops = {
+	.get_max_state = compat_cdev_get_max_state,
+	.get_cur_state = compat_cdev_get_cur_state,
+	.set_cur_state = compat_cdev_set_cur_state,
+};
+
+static void compat_cdevs_init(void)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(compat_cdevs); i++) {
+		struct compat_cdev *cc = &compat_cdevs[i];
+		struct thermal_cooling_device *cdev;
+
+		if (cc->cdev)
+			continue;
+		cdev = thermal_cooling_device_register(cc->name, cc, &compat_cdev_ops);
+		if (!IS_ERR(cdev))
+			cc->cdev = cdev;
+		else
+			pr_warn("mi_thermal_interface: %s register failed: %ld\n",
+				cc->name, PTR_ERR(cdev));
+	}
+}
+
+static void compat_cdevs_destroy(void)
+{
+	int i;
+
+	for (i = ARRAY_SIZE(compat_cdevs) - 1; i >= 0; i--) {
+		if (compat_cdevs[i].cdev) {
+			thermal_cooling_device_unregister(compat_cdevs[i].cdev);
+			compat_cdevs[i].cdev = NULL;
+		}
+	}
+}
+
+static int mi_thermal_try_setup(void)
 {
 	struct thermal_zone_device *zone;
 	struct device_node *node;
@@ -407,33 +493,36 @@ static int __init mi_thermal_interface_init(void)
 	const char *sensor;
 	int ret;
 
+	compat_cdevs_init();
+
+	strscpy(board_sensor, "VIRTUAL-SENSOR", sizeof(board_sensor));
 	node = of_find_node_by_name(NULL, "thermal-message");
-	if (!node)
-		return -ENODEV;
-	ret = of_property_read_string(node, "board-sensor", &sensor);
-	if (!ret)
-		ret = strscpy(board_sensor, sensor, sizeof(board_sensor));
-	of_node_put(node);
-	if (ret < 0)
+	if (node) {
+		if (!of_property_read_string(node, "board-sensor", &sensor))
+			strscpy(board_sensor, sensor, sizeof(board_sensor));
+		of_node_put(node);
+	}
+
+	ret = sensor_aliases_init();
+	if (ret)
 		return ret;
 
 	/* Borrow the public device's class, not private kernfs/class internals. */
 	zone = thermal_zone_get_zone_by_name("soc_max");
 	if (IS_ERR(zone))
-		return PTR_ERR(zone);
+		return -EPROBE_DEFER;
 	zone_dev = get_device(thermal_zone_device(zone));
 	if (!zone_dev)
-		return -ENODEV;
-	ret = sensor_aliases_init();
-	if (ret)
-		goto put_zone;
+		return -EPROBE_DEFER;
+
 	ret = cpu_limits_init();
 	if (ret)
-		goto destroy_aliases;
+		goto put_zone;
 	message_dev = device_create_with_groups(zone_dev->class, NULL, 0, NULL,
 			thermal_message_groups, MI_THERMAL_DEVICE_NAME);
 	if (IS_ERR(message_dev)) {
 		ret = PTR_ERR(message_dev);
+		message_dev = NULL;
 		goto destroy_cpu;
 	}
 	ret = mi_disp_register_client(&screen_notifier);
@@ -444,29 +533,63 @@ static int __init mi_thermal_interface_init(void)
 		goto unregister_screen;
 	update_usb_online(NULL);
 	put_device(zone_dev);
+	mi_thermal_ready = true;
+	pr_info("mi_thermal_interface: initialized (board_sensor=%s)\n", board_sensor);
 	return 0;
 
 unregister_screen:
 	mi_disp_unregister_client(&screen_notifier);
 destroy_device:
 	device_unregister(message_dev);
+	message_dev = NULL;
 destroy_cpu:
 	cpu_limits_destroy();
-destroy_aliases:
-	sensor_aliases_destroy();
 put_zone:
 	put_device(zone_dev);
 	return ret;
 }
 
+static void mi_thermal_init_workfn(struct work_struct *work);
+static DECLARE_DELAYED_WORK(mi_thermal_init_work, mi_thermal_init_workfn);
+
+static void mi_thermal_init_workfn(struct work_struct *work)
+{
+	int ret;
+
+	if (mi_thermal_ready)
+		return;
+	ret = mi_thermal_try_setup();
+	if (ret && mi_thermal_retries++ < 60) {
+		schedule_delayed_work(&mi_thermal_init_work, msecs_to_jiffies(200));
+	} else if (ret) {
+		pr_warn("mi_thermal_interface: deferred setup gave up after %d retries (ret=%d)\n",
+			mi_thermal_retries, ret);
+	}
+}
+
+static int __init mi_thermal_interface_init(void)
+{
+	/* Never fail module_init() in first_stage_init; complete setup once
+	 * soc_temp_lvts, board_temp, and cpufreq have finished probing.
+	 */
+	schedule_delayed_work(&mi_thermal_init_work, msecs_to_jiffies(200));
+	return 0;
+}
+
 static void __exit mi_thermal_interface_exit(void)
 {
-	power_supply_unreg_notifier(&usb_notifier);
-	mi_disp_unregister_client(&screen_notifier);
-	cancel_work_sync(&usb_work);
-	device_unregister(message_dev);
-	cpu_limits_destroy();
+	cancel_delayed_work_sync(&mi_thermal_init_work);
+	if (mi_thermal_ready) {
+		power_supply_unreg_notifier(&usb_notifier);
+		mi_disp_unregister_client(&screen_notifier);
+		cancel_work_sync(&usb_work);
+		if (message_dev)
+			device_unregister(message_dev);
+		cpu_limits_destroy();
+		mi_thermal_ready = false;
+	}
 	sensor_aliases_destroy();
+	compat_cdevs_destroy();
 }
 
 module_init(mi_thermal_interface_init);

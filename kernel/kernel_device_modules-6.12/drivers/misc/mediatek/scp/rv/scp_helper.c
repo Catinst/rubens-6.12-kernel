@@ -2279,30 +2279,25 @@ int scp_check_resource(void)
 #if SCP_RECOVERY_SUPPORT
 void scp_region_info_init(void)
 {
-#if SCP_RESERVED_MEM && IS_ENABLED(CONFIG_OF_RESERVED_MEM)
-	uint32_t scp_region_info_copy_arr[sizeof(scp_region_info_copy)/sizeof(uint32_t)];
-	uint32_t i;
-
-	pr_debug("[SCP] scp_region_info_init\n");
-	/*get scp loader/firmware info from tfa. */
-	if (scpreg.secure_dump) {
-
-		for (i = 0; i < sizeof(scp_region_info_copy_arr)/sizeof(uint32_t); i++)
-			scp_region_info_copy_arr[i] = scp_do_get_region_info(i);
-
-		memcpy_from_scp(&scp_region_info_copy,
-			&scp_region_info_copy_arr, sizeof(scp_region_info_copy));
-
-	} else {
-#else
-	{
-#endif
-		/*get scp loader/firmware info from scp sram*/
-		scp_region_info = (SCP_TCM + SCP_REGION_INFO_OFFSET);
-		pr_debug("[SCP] scp_region_info = %p\n", scp_region_info);
-		memcpy_from_scp(&scp_region_info_copy,
-			scp_region_info, sizeof(scp_region_info_copy));
-	}
+	/*
+	 * RUBENS-PORT: MT6895 stock 5.10 BL31 does not implement SMC op 10
+	 * (MTK_TINYSYS_SCP_KERNEL_OP_GET_REGION_INFO); op 10 is DUMP_L2TCM
+	 * in 5.10 BL31 and returns -5 (0xfffffffb). Match 5.10 by reading
+	 * scp_region_info directly from SCP TCM.
+	 */
+	scp_region_info = (SCP_TCM + SCP_REGION_INFO_OFFSET);
+	pr_debug("[SCP] scp_region_info = %p\n", scp_region_info);
+	memcpy_from_scp(&scp_region_info_copy,
+		scp_region_info, sizeof(scp_region_info_copy));
+	pr_notice("[SCP] region_info: ldr=0x%x+0x%x fw=0x%x+0x%x dram=0x%x+0x%x sz=0x%x params=0x%x\n",
+		scp_region_info_copy.ap_loader_start,
+		scp_region_info_copy.ap_loader_size,
+		scp_region_info_copy.ap_firmware_start,
+		scp_region_info_copy.ap_firmware_size,
+		scp_region_info_copy.ap_dram_start,
+		scp_region_info_copy.ap_dram_size,
+		scp_region_info_copy.struct_size,
+		scp_region_info_copy.ap_params_start);
 }
 #else
 void scp_region_info_init(void) {}

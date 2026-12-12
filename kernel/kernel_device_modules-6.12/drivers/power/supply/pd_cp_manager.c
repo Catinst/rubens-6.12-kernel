@@ -1415,13 +1415,14 @@ static int pd_policy_parse_dt(struct usbpd_pm *pdpm)
 	rc = of_property_read_u32(node, "vbus_high_gap_div", &vbus_high_gap_div);
 	rc = of_property_read_u32(node, "min_pdo_vbus", &pdpm->dts_config.min_pdo_vbus);
 	rc = of_property_read_u32(node, "max_pdo_vbus", &pdpm->dts_config.max_pdo_vbus);
-	rc = of_property_read_u32(node, "switch1_1_single_enter", &pdpm->dts_config.switch1_1_single_enter);
-	rc = of_property_read_u32(node, "switch1_1_single_exit", &pdpm->dts_config.switch1_1_single_exit);
-	rc = of_property_read_u32(node, "switch1_1_enter", &pdpm->dts_config.switch1_1_enter);
-	rc = of_property_read_u32(node, "switch1_1_exit", &pdpm->dts_config.switch1_1_exit);
-	rc = of_property_read_u32(node, "switch2_1_enter", &pdpm->dts_config.switch2_1_enter);
-	rc = of_property_read_u32(node, "switch2_1_exit", &pdpm->dts_config.switch2_1_exit);
-	rc = of_property_read_u32(node, "pdm_ibus_gap", &pdpm->dts_config.pdm_ibus_gap);
+	of_property_read_u32(node, "switch1_1_single_enter", &pdpm->dts_config.switch1_1_single_enter);
+	of_property_read_u32(node, "switch1_1_single_exit", &pdpm->dts_config.switch1_1_single_exit);
+	of_property_read_u32(node, "switch1_1_enter", &pdpm->dts_config.switch1_1_enter);
+	of_property_read_u32(node, "switch1_1_exit", &pdpm->dts_config.switch1_1_exit);
+	of_property_read_u32(node, "switch2_1_enter", &pdpm->dts_config.switch2_1_enter);
+	of_property_read_u32(node, "switch2_1_exit", &pdpm->dts_config.switch2_1_exit);
+	if (of_property_read_u32(node, "pdm_ibus_gap", &pdpm->dts_config.pdm_ibus_gap) < 0)
+		pdpm->dts_config.pdm_ibus_gap = 450;
 
 	if (of_property_read_u32(node, "cv_ibat_warm", &pdpm->dts_config.cv_ibat_warm) < 0)
 		pdpm->dts_config.cv_ibat_warm = pdpm->dts_config.cv_ibat;

@@ -978,12 +978,12 @@ static long gf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 
 	case GF_IOC_ENABLE_SPI_CLK:
-		printk("%s: GF_IOC_ENABLE_SPI_CLK ======\n", __func__);
+		gf_debug(DEBUG_LOG, "%s: GF_IOC_ENABLE_SPI_CLK ======\n", __func__);
 		gf_spi_clk_enable(gf_dev, 1);
 		break;
 
 	case GF_IOC_DISABLE_SPI_CLK:
-		printk("%s: GF_IOC_DISABLE_SPI_CLK ======\n", __func__);
+		gf_debug(DEBUG_LOG, "%s: GF_IOC_DISABLE_SPI_CLK ======\n", __func__);
 		gf_spi_clk_enable(gf_dev, 0);
 		break;
 
@@ -1033,10 +1033,13 @@ static long gf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		}
 
 		if (GF_KEY_HOME == gf_key.key || GF_KEY_HOME_DOUBLE_CLICK == gf_key.key) {
-			gf_debug (INFO_LOG, "input report key event single or double click");
-			input_report_key(gf_dev->input, key_input,
-					 gf_key.value);
-			input_sync(gf_dev->input);
+			/*
+			 * RUBENS-PORT: Match 5.10 goodix_cap (GF_NAV_KEY_INPUT_SUPPORT off).
+			 * Without a device-specific uinput-goodix.kl, reporting KEY_SELECT (353)
+			 * injects spurious DPAD_CENTER keypresses on every finger touch.
+			 */
+			gf_debug(DEBUG_LOG, "%s: suppress nav/home key=%d value=%d\n",
+				 __func__, gf_key.key, gf_key.value);
 		}
 
 		break;
@@ -2235,7 +2238,7 @@ static int gf_probe(struct spi_device *spi)
 #if defined(CONFIG_PRODUCT_XAGA_FP)
 	buck = regulator_get(&spi->dev, "vibr");
 #elif defined(CONFIG_PRODUCT_RUBENS_FP)
-	buck = regulator_get(NULL, "mt6368_vfp");
+	buck = regulator_get(&spi->dev, "vfp");
 	gf_debug(ERR_LOG, "%s, get rubens vfp!!\n", __func__);
 #else
 	buck = regulator_get(NULL, "mt6373_vfp");

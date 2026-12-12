@@ -1656,6 +1656,29 @@ static unsigned int hf_manager_poll(struct file *filp,
 	return mask;
 }
 
+/*
+ * RUBENS-PORT: 5.10 MTK sensors HAL (sensors-hal-multihal) uses the legacy
+ * 68-byte struct ioctl_packet for HF_MANAGER_REQUEST_* ioctls ('a', 1..8).
+ * struct common_packet (8B) and struct info_packet (44B) share the exact same
+ * leading field layout, so accept both sizes transparently.
+ */
+struct hf_legacy_ioctl_packet {
+	uint8_t sensor_type;
+	uint8_t padding[3];
+	union {
+		bool status;
+		int8_t byte[64];
+	};
+} __packed __aligned(4);
+
+#define HF_MANAGER_LEGACY_REGISTER_STATUS  _IOWR('a', 1, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_BIAS_DATA        _IOW('a', 2, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_CALI_DATA        _IOW('a', 3, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_TEMP_DATA        _IOW('a', 4, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_TEST_DATA        _IOW('a', 5, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_SENSOR_INFO      _IOWR('a', 6, struct hf_legacy_ioctl_packet)
+#define HF_MANAGER_LEGACY_READY_STATUS     _IOWR('a', 8, struct hf_legacy_ioctl_packet)
+
 static long hf_manager_ioctl_request_register(struct file *filp,
 			unsigned int cmd, unsigned long arg)
 {
@@ -1663,7 +1686,7 @@ static long hf_manager_ioctl_request_register(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct common_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1684,7 +1707,7 @@ static long hf_manager_ioctl_request_bias(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct common_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1703,7 +1726,7 @@ static long hf_manager_ioctl_request_cali(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct common_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1722,7 +1745,7 @@ static long hf_manager_ioctl_request_temp(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct common_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1741,7 +1764,7 @@ static long hf_manager_ioctl_request_test(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct common_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1760,7 +1783,7 @@ static long hf_manager_ioctl_request_info(struct file *filp,
 	void __user *ubuf = (void __user *)arg;
 	struct info_packet packet;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -1810,7 +1833,7 @@ static long hf_manager_ioctl_request_ready(struct file *filp,
 	struct common_packet packet;
 	struct hf_device *device = NULL;
 
-	if (size != sizeof(packet))
+	if (size != sizeof(packet) && size != sizeof(struct hf_legacy_ioctl_packet))
 		return -EINVAL;
 	if (copy_from_user(&packet, ubuf, sizeof(packet)))
 		return -EFAULT;
@@ -2082,20 +2105,27 @@ static long hf_manager_ioctl(struct file *filp,
 {
 	switch (cmd) {
 	case HF_MANAGER_REQUEST_REGISTER_STATUS:
+	case HF_MANAGER_LEGACY_REGISTER_STATUS:
 		return hf_manager_ioctl_request_register(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_BIAS_DATA:
+	case HF_MANAGER_LEGACY_BIAS_DATA:
 		return hf_manager_ioctl_request_bias(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_CALI_DATA:
+	case HF_MANAGER_LEGACY_CALI_DATA:
 		return hf_manager_ioctl_request_cali(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_TEMP_DATA:
+	case HF_MANAGER_LEGACY_TEMP_DATA:
 		return hf_manager_ioctl_request_temp(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_TEST_DATA:
+	case HF_MANAGER_LEGACY_TEST_DATA:
 		return hf_manager_ioctl_request_test(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_SENSOR_INFO:
+	case HF_MANAGER_LEGACY_SENSOR_INFO:
 		return hf_manager_ioctl_request_info(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_CUST_CMD:
 		return hf_manager_ioctl_request_cust_cmd(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_READY_STATUS:
+	case HF_MANAGER_LEGACY_READY_STATUS:
 		return hf_manager_ioctl_request_ready(filp, cmd, arg);
 	case HF_MANAGER_REQUEST_DEBUG_INFO:
 		return hf_manager_ioctl_request_debug(filp, cmd, arg);

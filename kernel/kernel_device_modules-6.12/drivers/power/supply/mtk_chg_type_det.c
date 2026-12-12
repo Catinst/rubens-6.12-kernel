@@ -476,8 +476,8 @@ static int mtk_ctd_probe(struct platform_device *pdev)
 
 		mci->chg_dev[i] = get_charger_by_name(str);
 		if (!mci->chg_dev[i]) {
-			dev_notice(mci->dev, "Failed to get %s chg_dev\n", str);
-			ret = -ENODEV;
+			dev_notice(mci->dev, "Failed to get %s chg_dev, deferring\n", str);
+			ret = -EPROBE_DEFER;
 			goto out;
 		}
 
@@ -511,8 +511,8 @@ static int mtk_ctd_probe(struct platform_device *pdev)
 		mci->bc12_psy[i] = devm_power_supply_get_by_phandle(mci->dev,
 								    name);
 		if (IS_ERR_OR_NULL(mci->bc12_psy[i])) {
-			dev_notice(mci->dev, "Failed to get %s\n", name);
-			ret = -ENODEV;
+			dev_notice(mci->dev, "Failed to get %s, deferring\n", name);
+			ret = -EPROBE_DEFER;
 			goto out;
 		}
 skip_get_psy:
@@ -522,8 +522,8 @@ skip_get_psy:
 
 		mci->tcpc[i] = tcpc_dev_get_by_name(name);
 		if (!mci->tcpc[i]) {
-			dev_notice(mci->dev, "Failed to get %s\n", name);
-			ret = -ENODEV;
+			dev_notice(mci->dev, "Failed to get %s, deferring\n", name);
+			ret = -EPROBE_DEFER;
 			goto out;
 		}
 

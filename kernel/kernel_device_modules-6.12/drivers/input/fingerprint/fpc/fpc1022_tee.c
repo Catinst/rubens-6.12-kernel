@@ -605,8 +605,13 @@ static int fpc1022_platform_probe(struct platform_device *pldev)
 	ret = spi_setup(fpc1022->spi);
 	if (ret)
 		return ret;
+#if defined(CONFIG_PRODUCT_XAGA_FP)
 	/* xaga DT supplies vibr-supply on the SPI child. */
 	buck = regulator_get(&fpc1022->spi->dev, "vibr");
+#else
+	/* rubens DT supplies vfp-supply (mt6368_vfp, 3.3V) on the SPI child. */
+	buck = regulator_get(&fpc1022->spi->dev, "vfp");
+#endif
 	if (IS_ERR(buck)) {
 		ret = PTR_ERR(buck);
 		buck = NULL;

@@ -7,4 +7,4 @@ ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/tee/teei/520/tz_driver/include \
              -I$(DEVICE_MODULES_PATH)/drivers/tee/teei/520/common/include \
              -I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2/mi_disp \
              -I$(srctree)/drivers/spi
-CFLAGS_fpc1022_tee.o += -DCONFIG_PRODUCT_XAGA_FP
+CFLAGS_fpc1022_tee.o += -DCONFIG_PRODUCT_RUBENS_FP

@@ -3788,7 +3788,7 @@
 		};
 
 		goodix_fp: fingerprint {
-			compatible = "mediatek,goodix-fp";
+			compatible = "mediatek,fpc1022", "mediatek,goodix-fp";
 		};
 
 		apupll_pll_ctrl_clk: syscon@190f3000 {
@@ -5641,35 +5641,37 @@
 					  "mbox4";
 
 			core-0 = "enable";
+			core_0 = "enable";
 			scp-hwvoter = "enable";
 			scp-sram-size = <0x00180000>;
+			scp_sramSize = <0x00180000>;
 			scp-dram-size = <0x00100000>; /* scp dram image size */
 			scp-cache-dump-buf-size = <0x0003c000>;
 			scp-reg-dump-buf-size = <0x00003c00>;
 			scp-tbuf-dump-buf-size = <0x00000400>;
 
 			core-nums = <1>;	/* core number */
+			core_nums = <1>;
 			twohart = <1>;		/* two hart arch */
 			mbox-count = <5>;
 			/* id, mbox, send_size*/
 			send-table =
-			< 0 0  11>,/* IPI_OUT_AUDIO_VOW_1 */
+			< 0 0  9>,/* IPI_OUT_AUDIO_VOW_1 (9 slots in stock 5.10 SCP fw) */
 			<14 0  1>,/* IPI_OUT_DVFS_SET_FREQ_1 */
 			<15 0  2>,/* IPI_OUT_C_SLEEP_1 */
 			<16 0  1>,/* IPI_OUT_TEST_1 */
-			//<24 0  6>,/* IPI_OUT_SCP_MPOOL_1 */
 			<17 1  6>,/* IPI_OUT_LOGGER_CTRL */
 			<18 1  2>,/* IPI_OUT_SCPCTL_1 */
 			< 4 2  1>,/* IPI_OUT_DVFS_SET_FREQ_0 */
 			< 5 2  2>,/* IPI_OUT_C_SLEEP_0 */
 			< 6 2  1>,/* IPI_OUT_TEST_0 */
-			//<11 2  6>,/* IPI_OUT_SCP_MPOOL_0 */
-			<33 2  16>,/* IPI_OUT_SCP_CONNSYS */
+			<33 2 16>,/* IPI_OUT_SCP_CONNSYS */
 			< 3 3  2>,/* IPI_OUT_APCCCI_0 */
 			<26 3  9>,/* IPI_OUT_AUDIO_ULTRA_SND_0 */
 			<35 3  2>,/* IPI_OUT_C_SCP_HWVOTER_DEBUG */
 			<29 4 16>,/* IPI_OUT_SENSOR_CTRL */
-			<31 4  7>;/* IPI_OUT_SENSOR_NOTIFY */
+			<31 4  7>,/* IPI_OUT_SENSOR_NOTIFY */
+			<39 4 10>;/* IPI_OUT_AOV_SCP */
 
 			/* id, mbox, recv_size, recv_opt */
 			recv-table =
@@ -5677,20 +5679,19 @@
 			< 2 0 26 0>,/* IPI_IN_AUDIO_VOW_1 */
 			<36 0  1 0>,/* IPI_IN_AUDIO_ACDDET_1 */
 			<15 0  1 1>,/* IPI_OUT_C_SLEEP_1 */
-			//<25 0  6 0>,/* IPI_IN_SCP_MPOOL_1 */
 			<20 1 10 0>,/* IPI_IN_SCP_ERROR_INFO_1 */
 			<21 1  6 0>,/* IPI_IN_LOGGER_CTRL */
 			<22 1  1 0>,/* IPI_IN_SCP_READY_1 */
 			< 5 2  1 1>,/* IPI_OUT_C_SLEEP_0 */
 			< 8 2 10 0>,/* IPI_IN_SCP_ERROR_INFO_0 */
-			//<12 2  6 0>,/* IPI_IN_SCP_MPOOL_0 */
 			<34 2 16 0>,/* IPI_IN_SCP_CONNSYS */
 			< 7 3  2 0>,/* IPI_IN_APCCCI_0 */
 			<28 3  5 0>,/* IPI_IN_AUDIO_ULTRA_SND_0 */
 			<27 3  2 0>,/* IPI_IN_AUDIO_ULTRA_SND_ACK_0 */
 			<35 3  4 1>,/* IPI_OUT_C_SCP_HWVOTER_DEBUG */
 			<30 4  2 0>,/* IPI_IN_SENSOR_CTRL */
-			<32 4  7 0>;/* IPI_IN_SENSOR_NOTIFY */
+			<32 4  7 0>,/* IPI_IN_SENSOR_NOTIFY */
+			<40 4 10 0>;/* IPI_IN_SCP_AOV */
 
 			//legacy_table = <11>, /* out_id_0 IPI_OUT_SCP_MPOOL_0 */
 			//		<24>, /* out_id_1 IPI_OUT_SCP_MPOOL_1 */
@@ -5700,19 +5701,19 @@
 			//		<6>; /* in_size */
 
 			/* feature, frequecy, coreid */
-			scp-feature-tbl = < 0 400 1>,	/* vow */
+			scp-feature-tbl = < 0  40 0>,	/* vow */
 					  < 1 350 0>,	/* sensor */
 					  < 2  26 0>,	/* flp */
 					  < 3   0 0>,	/* rtos */
 					  < 4 200 1>,	/* speaker */
 					  < 5   0 0>,	/* vcore */
-					  < 6 135 1>,	/* barge in */
-					  < 7  10 1>,	/* vow dump */
-					  < 8  80 1>,	/* vow vendor M */
-					  < 9  43 1>,	/* vow vendor A */
-					  <10  22 1>,	/* vow vendor G */
-					  <11  20 1>,	/* vow dual mic */
-					  <12 100 1>,	/* vow dual mic barge in */
+					  < 6 135 0>,	/* barge in */
+					  < 7  10 0>,	/* vow dump */
+					  < 8  80 0>,	/* vow vendor M */
+					  < 9  43 0>,	/* vow vendor A */
+					  <10  22 0>,	/* vow vendor G */
+					  <11  20 0>,	/* vow dual mic */
+					  <12 100 0>,	/* vow dual mic barge in */
 					  <13 200 0>;	/* ultrasound */
 
 			scp-protect = "disable";   /* enable scp protections */
@@ -5735,7 +5736,8 @@
 				      < 9 0x1000   0x0>, /* sensor list */
 				      <10 0x2000   0x0>, /* sensor debug */
 				      <11 0x100    0x0>, /* sensor custom writer */
-				      <12 0x100    0x0>; /* sensor custom reader */
+				      <12 0x100    0x0>, /* sensor custom reader */
+				      <13 0x8000   0x0>; /* aov */
 
 			memorydump = <0x180000>, /* l2tcm */
 				     <0x03c000>, /* l1c */
@@ -5767,6 +5769,8 @@
 			scp-cores = <1>;
 			vlp-support;
 			vlpck-support;
+			ulposc-cali-alg-ver = <1>;
+			ulposc-cali-ext-phase;
 
 			dvfs-opp =
 			/* vlp		vsram	dvfsrc_opp	spm_vcore	freq mux resource */
@@ -9013,10 +9017,12 @@
 			mediatek,smi = <&smi_mdp_common &smi_sysram_subcommon4>;
 
 			core-0 = "enable";
+			core_0 = "enable";
 			vcp-hwvoter = "disable";
 			vcp-sram-size = <0x00040000>;
 			vcp-dram-size = <0x00800000>;
 			core-nums = <1>;	/* core number */
+			core_nums = <1>;
 			twohart = <1>;		/* two hart arch */
 			fmeter-ck = <10>;	/* clk table fmeter f_fmmup_ck */
 			fmeter-type = <3>;
@@ -9025,11 +9031,11 @@
 			send-table =
 			< 0 0 18>,/* IPI_OUT_VDEC_1 */
 			< 2 1  2>,/* IPI_OUT_C_SLEEP_0 */
-			< 3 1  3>,/* IPI_OUT_TEST_0 */
+			< 3 1  1>,/* IPI_OUT_TEST_0 (1 slot in stock 5.10 VCP fw) */
 			<16 2 18>,/* IPI_OUT_VENC_0 */
 			<18 2  4>,/* IPI_OUT_VCP_MPOOL_0 */
 			<20 3  2>,/* IPI_OUT_C_SLEEP_1 */
-			<21 3  3>,/* IPI_OUT_TEST_1 */
+			<21 3  1>,/* IPI_OUT_TEST_1 (1 slot in stock 5.10 VCP fw) */
 			<22 3  6>,/* IPI_OUT_LOGGER_CTRL_0 */
 			<23 3  2>,/* IPI_OUT_VCPCTL_1 */
 			<28 4  4>;/* IPI_OUT_VCP_MPOOL_1 */
@@ -9056,7 +9062,7 @@
 			vcp-secure-dump-offset = <0x600000>;
 			vcp-sec-dump-key = "mediatek,me_vcp_reserved";
 			vcp-mem-tbl = <0 0x78000>, /* VDEC_MEM_ID 480KB */
-					  <1 0x12000>, /* VENC_MEM_ID 72KB */
+					  <1 0x8000>, /* VENC_MEM_ID 32KB (5.10 VCP fw) */
 					  <2 0x180000>, /* LOGGER 1MB 512KB*/
 					  <3 0x400>, /* VDEC_SET_PROP_MEM_ID 1KB */
 					  <4 0x400>, /* VENC_SET_PROP_MEM_ID 1KB */

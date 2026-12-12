@@ -313,6 +313,8 @@ static int mtu3_gadget_queue(struct usb_ep *ep,
 
 error:
 	spin_unlock_irqrestore(&mtu->lock, flags);
+	if (ret)
+		usb_gadget_unmap_request(&mtu->g, req, mep->is_in);
 	trace_mtu3_gadget_queue(mreq);
 
 	return ret;

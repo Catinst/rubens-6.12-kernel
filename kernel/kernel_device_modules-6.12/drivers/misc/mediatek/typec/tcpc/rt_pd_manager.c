@@ -775,9 +775,9 @@ static int rt_pd_manager_probe(struct platform_device *pdev)
 
 		rpmd->tcpc[i] = tcpc_dev_get_by_name(name);
 		if (!rpmd->tcpc[i]) {
-			dev_notice(rpmd->dev, "%s get %s fail\n",
+			dev_notice(rpmd->dev, "%s get %s fail, deferring\n",
 					      __func__, name);
-			ret = -ENODEV;
+			ret = -EPROBE_DEFER;
 			goto out;
 		}
 

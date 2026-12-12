@@ -319,7 +319,7 @@ int scp_resource_req(unsigned int req_type)
 	return res.a0;
 }
 
-static int scp_set_scp2spm_vol(unsigned int spm_opp)
+static __maybe_unused int scp_set_scp2spm_vol(unsigned int spm_opp)
 {
 	struct arm_smccc_res res;
 
@@ -590,15 +590,11 @@ static void scp_vcore_request(unsigned int clk_opp)
 		WARN_ON(1);
 	}
 
-	/* SCP vcore request to SPM */
-	if (g_dvfs_dev.secure_access_scp)
-		scp_set_scp2spm_vol(g_dvfs_dev.opp[idx].spm_opp);
-	else {
-		/* LEGACY - For projects that do not support SMC SCP2SPM_VOL_SET
-		 * New projects should use the scp_set_scp2spm_vol() instead.
-		 */
-		writel(g_dvfs_dev.opp[idx].spm_opp, SCP_SCP2SPM_VOL_LV);
-	}
+	/* SCP vcore request to SPM
+	 * RUBENS-PORT: Stock 5.10 MT6895 BL31 only implements ops 0..3
+	 * (VCORE_ACQUIRE..ULPOSC2_TURN_OFF), not op 4 (SCP2SPM_VOL_SET).
+	 */
+	writel(g_dvfs_dev.opp[idx].spm_opp, SCP_SCP2SPM_VOL_LV);
 }
 
 void scp_init_vcore_request(void)
@@ -1901,7 +1897,7 @@ static int __init ulposc_cali_process(unsigned int cali_idx,
 	return 0;
 }
 
-static int smc_ulposc2_cali_done(void)
+static __maybe_unused int smc_ulposc2_cali_done(void)
 {
 	struct arm_smccc_res res;
 
@@ -2021,9 +2017,11 @@ static int __init mt_scp_dvfs_do_ulposc_cali_process(void)
 		}
 	}
 
-	/* Turn off ULPOSC2 & mark as calibration done */
+	/* Turn off ULPOSC2.
+	 * RUBENS-PORT: Skip smc_ulposc2_cali_done() (SMC op 5) because stock
+	 * 5.10 MT6895 BL31 only implements MTK_SIP_SCP_DVFS_CONTROL ops 0..3.
+	 */
 	turn_onoff_ulposc2(ULPOSC_OFF);
-	smc_ulposc2_cali_done();
 
 	pr_notice("[%s]: ulposc calibration all done\n", __func__);
 

@@ -101,6 +101,11 @@ int mml_dpc_power_keep(u32 sysid)
 {
 	enum mtk_vidle_voter_user user = DISP_VIDLE_USER_MML;
 
+	if (mml_dpc_funcs.dpc_vidle_power_keep == NULL) {
+		mml_msg_dpc("%s dpc_power_keep not exist", __func__);
+		return -1;
+	}
+
 	switch (mml_dpc_version) {
 	case DPC_VER1:
 	case DPC_VER2:
@@ -112,11 +117,6 @@ int mml_dpc_power_keep(u32 sysid)
 	default:
 		mml_err("%s mml_dpc_version %d", __func__, mml_dpc_version);
 		break;
-	}
-
-	if (mml_dpc_funcs.dpc_vidle_power_keep == NULL) {
-		mml_msg_dpc("%s dpc_power_keep not exist", __func__);
-		return -1;
 	}
 
 	mml_msg_dpc("%s exception flow keep sys id %u user %d", __func__, sysid, user);
@@ -127,6 +127,11 @@ void mml_dpc_power_release(u32 sysid)
 {
 	enum mtk_vidle_voter_user user = DISP_VIDLE_USER_MML;
 
+	if (mml_dpc_funcs.dpc_vidle_power_release == NULL) {
+		mml_msg_dpc("%s dpc_power_release not exist", __func__);
+		return;
+	}
+
 	switch (mml_dpc_version) {
 	case DPC_VER1:
 	case DPC_VER2:
@@ -138,11 +143,6 @@ void mml_dpc_power_release(u32 sysid)
 	default:
 		mml_err("%s mml_dpc_version %d", __func__, mml_dpc_version);
 		break;
-	}
-
-	if (mml_dpc_funcs.dpc_vidle_power_release == NULL) {
-		mml_msg_dpc("%s dpc_power_release not exist", __func__);
-		return;
 	}
 
 	mml_msg_dpc("%s exception flow release sys id %u user %d", __func__, sysid, user);

@@ -74,7 +74,7 @@ int scp_awake_lock(void *_scp_id)
 	core_id = core_ids[scp_id];
 
 	if (is_scp_ready(scp_id) == 0) {
-		pr_notice("%s: %s not enabled\n", __func__, core_id);
+		pr_notice_ratelimited("%s: %s not enabled\n", __func__, core_id);
 		return ret;
 	}
 
@@ -217,7 +217,7 @@ int scp_awake_unlock(void *_scp_id)
 	core_id = core_ids[scp_id];
 
 	if (is_scp_ready(scp_id) == 0) {
-		pr_notice("%s: %s not enabled\n", __func__, core_id);
+		pr_notice_ratelimited("%s: %s not enabled\n", __func__, core_id);
 		return -1;
 	}
 

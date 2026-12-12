@@ -33,6 +33,9 @@
 #include "../mml/mtk-mml.h"
 #include "../mml/mtk-mml-drm-adaptor.h"
 #include "../mml/mtk-mml-driver.h"
+#include "../mml/mtk-mml-pq.h"
+#include "../mml/mtk-mml-pq-xaga.h"
+#include "mtk_drm_xaga_legacy.h"
 #include <linux/of_platform.h>
 
 static const struct drm_gem_object_funcs mtk_drm_gem_object_funcs = {
@@ -980,6 +983,221 @@ void print_mml_submit(struct mml_submit *args)
 	DDPMSG("====  %s e ====\n", __func__);
 }
 
+static int mtk_drm_mml_gem_submit_exec(struct drm_device *dev,
+			 struct mml_submit *submit_kernel,
+			 struct mml_job __user *user_job)
+{
+	int ret = 0;
+	int i = 0;
+	struct mtk_drm_private *priv = dev->dev_private;
+	struct mml_drm_ctx *mml_ctx = NULL;
+	struct drm_crtc *crtc;
+	struct mtk_drm_crtc *mtk_crtc;
+	enum mml_mode new_mode = MML_MODE_UNKNOWN;
+	bool skip_free = false;
+
+	crtc = list_first_entry(&(dev)->mode_config.crtc_list,
+		typeof(*crtc), head);
+	mtk_crtc = to_mtk_crtc(crtc);
+	if (mtk_crtc->mml_debug & DISP_MML_DBG_LOG) {
+		DDPINFO("%s:%d\n", __func__, __LINE__);
+		print_mml_submit(submit_kernel);
+		DDPINFO("%s:%d\n", __func__, __LINE__);
+	}
+
+	mml_ctx = mtk_drm_get_mml_drm_ctx(dev, crtc);
+	if (mml_ctx) {
+		DDPINFO("%s:%d mml_drm_submit +\n", __func__, __LINE__);
+		ret = mml_drm_submit(mml_ctx, submit_kernel, NULL);
+		DDPINFO("%s:%d mml_drm_submit - ret:%d, job(id,fence):(%d,%d)\n",
+			__func__, __LINE__, ret,
+			submit_kernel->job->jobid, submit_kernel->job->fence);
+
+		if (ret == 0 && priv && priv->dpc_dev &&
+			!mtk_drm_helper_get_opt(priv->helper_opt,
+				MTK_DRM_OPT_VIDLE_FULL_SCENARIO) &&
+			mtk_drm_helper_get_opt(priv->helper_opt,
+				MTK_DRM_OPT_VIDLE_DECOUPLE_MODE)) {
+			new_mode = submit_kernel->info.mode;
+			if (new_mode == MML_MODE_MML_DECOUPLE && !mtk_crtc->is_mml_dc)
+				mtk_crtc->mml_link_state = MML_DC_ENTERING;
+			else if (new_mode != MML_MODE_MML_DECOUPLE && mtk_crtc->is_mml_dc)
+				mtk_crtc->mml_link_state = MML_STOP_DC;
+			else
+				mtk_crtc->mml_link_state = NON_MML;
+			mtk_crtc->is_mml_dc = (new_mode == MML_MODE_MML_DECOUPLE);
+
+			if ((mtk_crtc->mml_link_state == MML_DC_ENTERING) &&
+			    !mtk_vidle_is_ff_enabled()) {
+				DDP_MUTEX_LOCK(&mtk_crtc->lock, __func__, __LINE__);
+				mtk_drm_idlemgr_kick(__func__, crtc, false);
+				CRTC_MMP_MARK((int)drm_crtc_index(crtc), enter_vidle,
+						mtk_crtc->mml_link_state, new_mode);
+				mtk_vidle_enable(true, priv);
+				mtk_vidle_config_ff(true);
+				DDP_MUTEX_UNLOCK(&mtk_crtc->lock, __func__, __LINE__);
+			} else if ((mtk_crtc->mml_link_state == MML_STOP_DC) &&
+				   mtk_vidle_is_ff_enabled()) {
+				DDP_MUTEX_LOCK(&mtk_crtc->lock, __func__, __LINE__);
+				mtk_drm_idlemgr_kick(__func__, crtc, false);
+				CRTC_MMP_MARK((int)drm_crtc_index(crtc), leave_vidle,
+						mtk_crtc->mml_link_state, new_mode);
+				mtk_vidle_config_ff(false);
+				mtk_vidle_enable(false, priv);
+				DDP_MUTEX_UNLOCK(&mtk_crtc->lock, __func__, __LINE__);
+			}
+			DDP_MUTEX_LOCK_CONDITION(&mtk_crtc->mml_cfg_dc_lock, __func__, __LINE__, false);
+			if (mtk_crtc->mml_cfg_dc != NULL) {
+				for (i = 0; i < MML_MAX_OUTPUTS; i++)
+					kfree(mtk_crtc->mml_cfg_dc->pq_param[i]);
+				kfree(mtk_crtc->mml_cfg_dc->job);
+				kfree(mtk_crtc->mml_cfg_dc);
+				mtk_crtc->mml_cfg_dc = NULL;
+			}
+			mtk_crtc->mml_cfg_dc = submit_kernel;
+			skip_free = true;
+		} else if (ret)
+			DDPMSG("%s, submit failed: %d\n", __func__, ret);
+	}
+
+	if (user_job) {
+		int copy_ret = copy_to_user(user_job, submit_kernel->job, sizeof(struct mml_job));
+		if (copy_ret) {
+			DDPMSG("[%s][%d][%d] copy_to_user fail\n", __func__, __LINE__, copy_ret);
+			if (!ret)
+				ret = -EFAULT;
+		}
+	}
+
+	mml_drm_put_context(mml_ctx);	/* ref cnt dec */
+	if (skip_free) {
+		DDP_MUTEX_UNLOCK_CONDITION(&mtk_crtc->mml_cfg_dc_lock, __func__, __LINE__, false);
+		return ret;
+	}
+
+	for (i = 0; i < MML_MAX_OUTPUTS; i++)
+		kfree(submit_kernel->pq_param[i]);
+	kfree(submit_kernel->job);
+	kfree(submit_kernel);
+
+	return ret;
+}
+
+static int mtk_xaga_mml_submit_kernel(struct drm_device *dev, void *data,
+			 struct drm_file *file_priv)
+{
+	int ret = 0;
+	int i = 0;
+	struct xaga_mml_submit *old = (struct xaga_mml_submit *)data;
+	struct mtk_drm_private *priv = dev->dev_private;
+	struct mml_submit *submit_kernel;
+
+	static_assert(sizeof(struct xaga_mml_buffer) == sizeof(struct mml_buffer));
+	static_assert(sizeof(struct xaga_mml_frame_buffer) == 200);
+	static_assert(sizeof(struct xaga_mml_submit) == 544);
+
+	if (priv)
+		ret = wait_event_interruptible(priv->kernel_pm.wq,
+			atomic_read(&priv->kernel_pm.status) == KERNEL_PM_RESUME);
+	if (unlikely(ret != 0))
+		DDPMSG("%s kernel_pm wait queue woke up accidently\n", __func__);
+
+	if (priv && !mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_MML_PRIMARY)) {
+		DDPINFO("%s:%d MTK_DRM_OPT_MML_PRIMARY is not support\n", __func__, __LINE__);
+		return -EINVAL;
+	}
+
+	submit_kernel = kzalloc(sizeof(struct mml_submit), GFP_KERNEL);
+	if (!submit_kernel)
+		return -ENOMEM;
+
+	submit_kernel->job = kzalloc(sizeof(struct mml_job), GFP_KERNEL);
+	if (!submit_kernel->job) {
+		ret = -ENOMEM;
+		goto err_free;
+	}
+
+	if (old->job) {
+		if (copy_from_user(submit_kernel->job, old->job, sizeof(struct mml_job))) {
+			ret = -EFAULT;
+			goto err_free;
+		}
+	} else {
+		DDPMSG("[%s] old->job is null\n", __func__);
+	}
+
+	xaga_mml_to_native(&submit_kernel->info, &old->info);
+	submit_kernel->info.ovlsys_id = MML_DLO_OVLSYS0;
+
+	memcpy(&submit_kernel->buffer.src, &old->buffer.src, sizeof(struct mml_buffer));
+	for (i = 0; i < MML_MAX_OUTPUTS; i++)
+		memcpy(&submit_kernel->buffer.dest[i], &old->buffer.dest[i], sizeof(struct mml_buffer));
+	submit_kernel->buffer.dest_cnt = old->buffer.dest_cnt;
+	submit_kernel->buffer.src.use_dma = false;
+	submit_kernel->buffer.seg_map.use_dma = false;
+	for (i = 0; i < MML_MAX_OUTPUTS; i++)
+		submit_kernel->buffer.dest[i].use_dma = false;
+
+	submit_kernel->layer.width = old->layer_width;
+	submit_kernel->layer.height = old->layer_height;
+	submit_kernel->max_size.width = max_t(u32, submit_kernel->info.src.width,
+		submit_kernel->info.dest[0].data.width);
+	submit_kernel->max_size.height = max_t(u32, submit_kernel->info.src.height,
+		submit_kernel->info.dest[0].data.height);
+	submit_kernel->end.sec = old->end.sec;
+	submit_kernel->end.nsec = old->end.nsec;
+	submit_kernel->update = old->update;
+
+	for (i = 0; i < MML_MAX_OUTPUTS; i++) {
+		if (old->pq_param[i]) {
+			struct xaga_mml_pq_param old_pq;
+
+			if (copy_from_user(&old_pq, old->pq_param[i], sizeof(old_pq))) {
+				ret = -EFAULT;
+				goto err_free;
+			}
+			submit_kernel->pq_param[i] =
+				kzalloc(sizeof(struct mml_pq_param), GFP_KERNEL);
+			if (!submit_kernel->pq_param[i]) {
+				ret = -ENOMEM;
+				goto err_free;
+			}
+			memcpy(submit_kernel->pq_param[i], &old_pq,
+				offsetof(struct xaga_mml_pq_param, video_param));
+			memcpy(&submit_kernel->pq_param[i]->video_param, &old_pq.video_param,
+				sizeof(old_pq.video_param));
+			submit_kernel->pq_param[i]->user_info = old_pq.user_info;
+		}
+	}
+
+	pr_info_once("[XAGA-DRM] 5.10 MML_GEM_SUBMIT ABI translated (544-byte submit, 68-byte pq_param)\n");
+	return mtk_drm_mml_gem_submit_exec(dev, submit_kernel, (struct mml_job __user *)old->job);
+
+err_free:
+	for (i = 0; i < MML_MAX_OUTPUTS; i++)
+		kfree(submit_kernel->pq_param[i]);
+	kfree(submit_kernel->job);
+	kfree(submit_kernel);
+	return ret;
+}
+
+long mtk_xaga_mml_submit_ioctl(struct file *file, unsigned long arg)
+{
+	struct xaga_mml_submit old;
+	void __user *argp = (void __user *)arg;
+	int ret;
+
+	if (copy_from_user(&old, argp, sizeof(old)))
+		return -EFAULT;
+	ret = drm_ioctl_kernel(file, mtk_xaga_mml_submit_kernel, &old,
+		DRM_AUTH | DRM_RENDER_ALLOW);
+	if (ret)
+		return ret;
+	if (copy_to_user(argp, &old, sizeof(old)))
+		return -EFAULT;
+	return 0;
+}
+
 int mtk_drm_ioctl_mml_gem_submit(struct drm_device *dev, void *data,
 			 struct drm_file *file_priv)
 {
@@ -987,12 +1205,7 @@ int mtk_drm_ioctl_mml_gem_submit(struct drm_device *dev, void *data,
 	int i = 0;
 	struct mml_submit *submit_user = (struct mml_submit *)data;
 	struct mtk_drm_private *priv = dev->dev_private;
-	struct mml_drm_ctx *mml_ctx = NULL;
 	struct mml_submit *submit_kernel;
-	struct drm_crtc *crtc;
-	struct mtk_drm_crtc *mtk_crtc;
-	enum mml_mode new_mode = MML_MODE_UNKNOWN;
-	bool skip_free = false;
 
 	DDPINFO("%s:%d +\n", __func__, __LINE__);
 	if (priv)
@@ -1061,81 +1274,9 @@ int mtk_drm_ioctl_mml_gem_submit(struct drm_device *dev, void *data,
 		}
 	}
 
-	crtc = list_first_entry(&(dev)->mode_config.crtc_list,
-		typeof(*crtc), head);
-	mtk_crtc = to_mtk_crtc(crtc);
-	if (mtk_crtc->mml_debug & DISP_MML_DBG_LOG) {
-		DDPINFO("%s:%d\n", __func__, __LINE__);
-		print_mml_submit(submit_kernel);
-		DDPINFO("%s:%d\n", __func__, __LINE__);
-	}
-
-	mml_ctx = mtk_drm_get_mml_drm_ctx(dev, crtc);
-	if (mml_ctx) {
-		DDPINFO("%s:%d mml_drm_submit +\n", __func__, __LINE__);
-		ret = mml_drm_submit(mml_ctx, submit_kernel, NULL);
-		DDPINFO("%s:%d mml_drm_submit - ret:%d, job(id,fence):(%d,%d)\n",
-			__func__, __LINE__, ret,
-			submit_kernel->job->jobid, submit_kernel->job->fence);
-
-		if (ret == 0 && priv && priv->dpc_dev &&
-			!mtk_drm_helper_get_opt(priv->helper_opt,
-				MTK_DRM_OPT_VIDLE_FULL_SCENARIO) &&
-			mtk_drm_helper_get_opt(priv->helper_opt,
-				MTK_DRM_OPT_VIDLE_DECOUPLE_MODE)) {
-			new_mode = submit_kernel->info.mode;
-			if (new_mode == MML_MODE_MML_DECOUPLE && !mtk_crtc->is_mml_dc)
-				mtk_crtc->mml_link_state = MML_DC_ENTERING;
-			else if (new_mode != MML_MODE_MML_DECOUPLE && mtk_crtc->is_mml_dc)
-				mtk_crtc->mml_link_state = MML_STOP_DC;
-			else
-				mtk_crtc->mml_link_state = NON_MML;
-			mtk_crtc->is_mml_dc = (new_mode == MML_MODE_MML_DECOUPLE);
-
-			if ((mtk_crtc->mml_link_state == MML_DC_ENTERING) &&
-			    !mtk_vidle_is_ff_enabled()) {
-				DDP_MUTEX_LOCK(&mtk_crtc->lock, __func__, __LINE__);
-				mtk_drm_idlemgr_kick(__func__, crtc, false);
-				CRTC_MMP_MARK((int)drm_crtc_index(crtc), enter_vidle,
-						mtk_crtc->mml_link_state, new_mode);
-				mtk_vidle_enable(true, priv);
-				mtk_vidle_config_ff(true);
-				DDP_MUTEX_UNLOCK(&mtk_crtc->lock, __func__, __LINE__);
-			} else if ((mtk_crtc->mml_link_state == MML_STOP_DC) &&
-				   mtk_vidle_is_ff_enabled()) {
-				DDP_MUTEX_LOCK(&mtk_crtc->lock, __func__, __LINE__);
-				mtk_drm_idlemgr_kick(__func__, crtc, false);
-				CRTC_MMP_MARK((int)drm_crtc_index(crtc), leave_vidle,
-						mtk_crtc->mml_link_state, new_mode);
-				mtk_vidle_config_ff(false);
-				mtk_vidle_enable(false, priv);
-				DDP_MUTEX_UNLOCK(&mtk_crtc->lock, __func__, __LINE__);
-			}
-			DDP_MUTEX_LOCK_CONDITION(&mtk_crtc->mml_cfg_dc_lock, __func__, __LINE__, false);
-			if (mtk_crtc->mml_cfg_dc != NULL) {
-				for (i = 0; i < MML_MAX_OUTPUTS; i++)
-					kfree(mtk_crtc->mml_cfg_dc->pq_param[i]);
-				kfree(mtk_crtc->mml_cfg_dc->job);
-				kfree(mtk_crtc->mml_cfg_dc);
-				mtk_crtc->mml_cfg_dc = NULL;
-			}
-			mtk_crtc->mml_cfg_dc = submit_kernel;
-			skip_free = true;
-		} else if (ret)
-			DDPMSG("%s, submit failed: %d\n", __func__, ret);
-	}
-
-	if (submit_user->job) {
-		ret = copy_to_user(submit_user->job, submit_kernel->job, sizeof(struct mml_job));
-		if (ret)
-			DDPMSG("[%s][%d][%d] copy_to_user fail\n", __func__, __LINE__, ret);
-	}
-
-	mml_drm_put_context(mml_ctx);	/* ref cnt dec */
-	if (skip_free) {
-		DDP_MUTEX_UNLOCK_CONDITION(&mtk_crtc->mml_cfg_dc_lock, __func__, __LINE__, false);
-		return ret;
-	}
+	ret = mtk_drm_mml_gem_submit_exec(dev, submit_kernel, submit_user->job);
+	DDPINFO("%s:%d -\n", __func__, __LINE__);
+	return ret;
 
 err_handle_create:
 	for (i = 0; i < MML_MAX_OUTPUTS; i++) {

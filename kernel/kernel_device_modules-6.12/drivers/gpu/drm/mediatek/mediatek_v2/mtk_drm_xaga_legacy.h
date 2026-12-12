@@ -99,6 +99,38 @@ struct xaga_layering_info {
 	__u64 mml_cfg[3];
 };
 
+struct xaga_mml_buffer {
+	__s32 fd[3];
+	void *dmabuf[3];
+	__u32 size[3];
+	__u8 cnt;
+	__s32 fence;
+	bool use_dma:1;
+	bool flush:1;
+	bool invalid:1;
+};
+
+struct xaga_mml_frame_buffer {
+	struct xaga_mml_buffer src;
+	struct xaga_mml_buffer dest[2];
+	__u8 dest_cnt;
+};
+
+struct xaga_mml_submit {
+	void __user *job;
+	struct xaga_mml_frame_info info;
+	struct xaga_mml_frame_buffer buffer;
+	__u16 layer_width;
+	__u16 layer_height;
+	struct {
+		__u64 sec;
+		__u64 nsec;
+	} end;
+	void __user *pq_param[2];
+	bool update;
+};
+
 struct file;
 long mtk_xaga_layering_ioctl(struct file *file, unsigned long arg);
+long mtk_xaga_mml_submit_ioctl(struct file *file, unsigned long arg);
 #endif
