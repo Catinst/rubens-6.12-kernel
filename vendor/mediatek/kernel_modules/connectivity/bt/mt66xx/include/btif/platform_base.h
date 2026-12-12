@@ -369,6 +369,57 @@ static inline void compose_fw_name(u_int8_t has_flavor, uint8_t flavor,
 #endif
 }
 
+/* RUBENS-PORT: support full-string flavor-bin (e.g. "b_t") matching 5.10 */
+static inline const char *fwp_get_flavor_bin(void)
+{
+	const char *str = NULL;
+	struct device_node *node = NULL;
+
+	node = of_find_compatible_node(NULL, NULL, "mediatek,bt");
+	if (!node) {
+		BTMTK_INFO("%s: get dts[mediatek,bt] fail!", __func__);
+		return NULL;
+	}
+	if (!of_property_read_string(node, "flavor-bin", &str) ||
+	    !of_property_read_string(node, "flavor_bin", &str)) {
+		BTMTK_INFO("%s: get flavor-bin: %s", __func__, str);
+		return str;
+	}
+	BTMTK_INFO("%s: get flavor-bin: fail", __func__);
+	return NULL;
+}
+
+static inline void compose_fw_name_str(const char *flavor,
+				       const uint8_t *bin_mcu_name,
+				       const uint8_t *bin_bt_name)
+{
+	if (flavor && flavor[0]) {
+		if (snprintf(g_fwp_names[0][0], FW_NAME_LEN, "%s%s_1_hdr.bin", bin_mcu_name, flavor) < 0)
+			BTMTK_ERR("%s: has_flavor[0][0]", __func__);
+		if (snprintf(g_fwp_names[1][0], FW_NAME_LEN, "%s%s_1_hdr.bin", bin_bt_name, flavor) < 0)
+			BTMTK_ERR("%s: has_flavor[1][0]", __func__);
+	} else {
+		if (snprintf(g_fwp_names[0][0], FW_NAME_LEN, "%s_1_hdr.bin", bin_mcu_name) < 0)
+			BTMTK_ERR("%s: no_flavor[0][0]", __func__);
+		if (snprintf(g_fwp_names[1][0], FW_NAME_LEN, "%s_1_hdr.bin", bin_bt_name) < 0)
+			BTMTK_ERR("%s: no_flavor[1][0]", __func__);
+	}
+
+#if (CUSTOMER_FW_UPDATE == 1)
+	if (flavor && flavor[0]) {
+		if (snprintf(g_fwp_names[0][1], FW_NAME_LEN, "%s%s_1_hdr-u.bin", bin_mcu_name, flavor) < 0)
+			BTMTK_ERR("%s: has_flavor[0][1]", __func__);
+		if (snprintf(g_fwp_names[1][1], FW_NAME_LEN, "%s%s_1_hdr-u.bin", bin_bt_name, flavor) < 0)
+			BTMTK_ERR("%s: has_flavor[1][1]", __func__);
+	} else {
+		if (snprintf(g_fwp_names[0][1], FW_NAME_LEN, "%s_1_hdr-u.bin", bin_mcu_name) < 0)
+			BTMTK_ERR("%s: no_flavor[0][1]", __func__);
+		if (snprintf(g_fwp_names[1][1], FW_NAME_LEN, "%s_1_hdr-u.bin", bin_bt_name) < 0)
+			BTMTK_ERR("%s: no_flavor[1][1]", __func__);
+	}
+#endif
+}
+
 
 #if (CFG_BT_ATF_SUPPORT == 1)
 static inline uint32_t beif_notify_fw_smc(uint32_t u4Opid)

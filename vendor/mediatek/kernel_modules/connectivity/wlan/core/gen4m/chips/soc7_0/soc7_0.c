@@ -875,7 +875,8 @@ static void soc7_0_ConstructFirmwarePrio(struct GLUE_INFO *prGlueInfo,
 {
 	int ret = 0;
 	uint8_t ucIdx = 0;
-	uint8_t aucFlavor[2] = {0};
+	/* RUBENS-PORT: support multi-char flavor-bin such as "b_t" without stack overflow */
+	uint8_t aucFlavor[CFG_FW_FLAVOR_MAX_LEN] = {0};
 
 	kalGetFwFlavorByGlue(prGlueInfo, &aucFlavor[0]);
 
@@ -908,7 +909,8 @@ static void soc7_0_ConstructRomName(struct GLUE_INFO *prGlueInfo,
 	uint8_t **apucName, uint8_t *pucNameIdx)
 {
 	int ret = 0;
-	uint8_t aucFlavor[2] = {0};
+	/* RUBENS-PORT: support multi-char flavor-bin such as "b_t" without stack overflow */
+	uint8_t aucFlavor[CFG_FW_FLAVOR_MAX_LEN] = {0};
 
 	kalGetFwFlavorByGlue(prGlueInfo, &aucFlavor[0]);
 

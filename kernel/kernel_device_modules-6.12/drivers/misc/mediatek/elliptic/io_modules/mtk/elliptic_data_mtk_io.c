@@ -6,48 +6,37 @@
  */
 
 #include <linux/kernel.h>
-#include <linux/version.h>
-#include <linux/types.h>
-#include <linux/sched.h>
-#include <linux/wait.h>
-#include <linux/mutex.h>
-#include <linux/atomic.h>
-#include <linux/uaccess.h>
-#include <linux/errno.h>
+#include <linux/delay.h>
+#include <linux/module.h>
+#include <linux/notifier.h>
+#include <linux/soc/mediatek/mtk_tinysys_ipi.h>
 
-//#include <stdint.h>
-//#include <stddef.h>
-//#include <string.h>
-
-#include "scp_ipi_pin.h"
-#include <audio_task_manager.h>
-#include <audio_ipi_queue.h>
-
+#include "scp.h"
 #include "elliptic_data_io.h"
 #include "elliptic_device.h"
 #include "elliptic_mixer_controls.h"
-#include "scp_helper.h"
-#include "scp_ipi.h"
-#include "scp_ipi_wrapper.h"
-// #define USND_IPI_SEND_BUFFER_LENGTH 128
-// #define USND_IPI_RECEIVE_LENGTH 128
-// #define SHARE_BUF_DATA_SIZE 128 * sizeof(int)
-
 #include "elliptic_data_mtk_io.h"
 
+#ifdef CONFIG_PRODUCT_RUBENS_ELLIPTIC
+/* Rubens firmware uses the AOV slots for ten-word ultrasound messages. */
+#define IPI_OUT_ELLIPTIC_ULTRA_0	IPI_OUT_AOV_SCP
+#define IPI_IN_ELLIPTIC_ULTRA_0		IPI_IN_SCP_AOV
+#define SCP_ELLIPTIC_DEBUG_MEM		SCP_AOV_MEM_ID
+#define PIN_OUT_SIZE_ELLIPTIC_ULTRA_0	10
+#define PIN_IN_SIZE_ELLIPTIC_ULTRA_0	10
 
-// #define USND_IPI_SEND_BUFFER_LENGTH 62
-// #define PIN_OUT_SIZE_AUDIO_USND_1 64
-// #define USND_IPI_RECEIVE_LENGTH 62
-// #define SHARE_BUF_DATA_SIZE 62 * sizeof(int)
-// 248 bytes, so that send/receive info structs are 256 bytes
+static_assert(sizeof(elliptic_ipi_host_to_scp_message_t) ==
+	      PIN_OUT_SIZE_ELLIPTIC_ULTRA_0 * sizeof(u32));
+static_assert(sizeof(elliptic_ipi_scp_to_host_message_t) ==
+	      PIN_IN_SIZE_ELLIPTIC_ULTRA_0 * sizeof(u32));
+#endif
 
-//#define PIN_OUT_SIZE_AUDIO_USND_0 (ELLIPTIC_IPI_AP_TO_SCP_DATA_SIZE/4)
 #define ELLIPTIC_SHARED_MEMORY_MSG_ID 0xFACE0000
 #define ELLIPTIC_DRAM_PAYLOAD_MAX_OFFSET ((uint16_t) 8)
 #define ELLIPTIC_SCP_IPI_RETRY_TIMES 1000
 
 static elliptic_ipi_scp_to_host_message_t usnd_ipi_receive;
+static bool ipi_registered;
 static struct scp_elliptic_reserved_mem_t debug_segment;
 
 int32_t elliptic_debug_io_open(void)
@@ -220,19 +209,15 @@ static int elliptic_data_io_ipi_handler(
 
 int elliptic_data_io_initialize(void)
 {
+	int status;
 
-	enum scp_ipi_status status;
 	status = mtk_ipi_register(&scp_ipidev, IPI_IN_ELLIPTIC_ULTRA_0,
-		(mbox_pin_cb_t)elliptic_data_io_ipi_handler, NULL,
-		&usnd_ipi_receive);
-	/*
-	status = scp_ipi_registration(IPI_ELLIPTIC,
-		(void *)elliptic_data_io_ipi_handler, "elliptic_data_io");
-	*/
-	if (status != SCP_IPI_DONE) {
-		pr_err("[ELUS] failed to register scp ipi");
-		return -1;
+				  elliptic_data_io_ipi_handler, NULL, &usnd_ipi_receive);
+	if (status != IPI_ACTION_DONE) {
+		pr_err("[ELUS] failed to register scp ipi: %d\n", status);
+		return status;
 	}
+	ipi_registered = true;
 	return 0;
 }
 
@@ -290,18 +275,21 @@ int32_t elliptic_data_io_write(uint32_t message_id, const char *data,
 	} while (ipi_result == IPI_PIN_BUSY);
 
 	if (ipi_result != IPI_ACTION_DONE) {
-		pr_err("[ELUS] %s failed to send %d \n", __func__, ipi_result);
-		return 0;
+		pr_err("[ELUS] %s failed to send %d\n", __func__, ipi_result);
+		return ipi_result;
 	}
 
 	pr_debug("[ELUS] %s success\n", __func__);
-	return ipi_result != IPI_ACTION_DONE;
+	return 0;
 }
 
 
 int elliptic_data_io_cleanup(void)
 {
-	pr_info("[ELUS] Unimplemented");
+	if (ipi_registered) {
+		ipi_registered = false;
+		return mtk_ipi_unregister(&scp_ipidev, IPI_IN_ELLIPTIC_ULTRA_0);
+	}
 	return 0;
 }
 

@@ -730,7 +730,7 @@ ssize_t mi_dsi_panel_write_mipi_reg(char *buf)
 				  					MTK_MIPI_DSI_GCE_BLOCKING_FLUSH | MTK_MIPI_DSI_GCE_USE_DSI_CMD_EVENT;
 					rc = mtk_mipi_dsi_cmd(NULL, NULL, &cmd_opt, &ddic_cmd);
 					if (rc != rx_msg.rx_len) {
-						pr_err("%s error, %d, %d\n", __func__, rc, rx_msg.rx_len);
+						pr_err("%s error, %d, %zu\n", __func__, rc, rx_msg.rx_len);
 					} else {
 						/* need to reset rc value since return value is rx_len when success,
 						   otherwise mipi_rw will do retry */
@@ -759,7 +759,7 @@ ssize_t mi_dsi_panel_write_mipi_reg(char *buf)
 				  				MTK_MIPI_DSI_GCE_BLOCKING_FLUSH | MTK_MIPI_DSI_GCE_USE_DSI_CMD_EVENT;
 				rc = mtk_mipi_dsi_cmd(NULL, NULL, &cmd_opt, &ddic_cmd);	
 				if (rc != rx_msg.rx_len) {
-					pr_err("%s error, %d, %d\n", __func__, rc, rx_msg.rx_len);
+					pr_err("%s error, %d, %zu\n", __func__, rc, rx_msg.rx_len);
 				} else {
 					/* need to reset rc value since return value is rx_len when success
 					   otherwise mipi_rw will do retry */
@@ -1360,12 +1360,7 @@ ssize_t  led_i2c_reg_read(struct mtk_dsi *dsi, char *buf)
 	int i = 0;
 	ssize_t count = 0;
 
-	struct mtk_ddp_comp *comp =  NULL;
-	struct mtk_panel_ext *panel_ext = NULL;
-
 	pr_info("%s +\n", __func__);
-	comp = &dsi->ddp_comp;
-	panel_ext = mtk_dsi_get_panel_ext(comp);
 
 	if (lcm_led_i2c_read_write.read_enable) {
 		for (i = 0; i < lcm_led_i2c_read_write.read_count; i++) {
@@ -1393,7 +1388,6 @@ int mi_disp_panel_ddic_send_cmd(struct LCM_setting_table *table,
 	bool no_lock = false;
 	bool gce_block = false;
 	struct mtk_dsi_cmd_option cmd_opt = { 0 };
-	struct mipi_dsi_msg msg[MAX_TX_CMD_NUM] = { 0 };
 
 	struct mtk_ddic_dsi_msg cmd_msg = {
 		.channel = 1,
@@ -1447,18 +1441,23 @@ int mi_disp_panel_ddic_send_cmd(struct LCM_setting_table *table,
 	}
 
 	if ((mtk_dsi_cmd_version() == DSI_CMD_V2) && dsi_cmd_v2_dbg[DDIC_CMD_DBG]) {
-		for (i = 0; i < count; i++) {
-			msg[i].tx_len = cmd_msg.tx_len[i];
-			msg[i].tx_buf = cmd_msg.tx_buf[i];
-		}
+		struct mipi_dsi_msg *msg;
 		struct mtk_dsi_cmd_msg ddic_cmd = {
 			.is_rd = 0, /* 0:write 1:read */
 			.is_package = 0,
 			.rd_to_slot = 0,
 			.cmd_num = count,
 			.transfer_mode = (lp_mode ? PACKET_LP_MODE : PACKET_HS_MODE),
-			.cmd_msg = msg,
 		};
+
+		msg = kcalloc(count, sizeof(*msg), GFP_KERNEL);
+		if (!msg)
+			return -ENOMEM;
+		for (i = 0; i < count; i++) {
+			msg[i].tx_len = cmd_msg.tx_len[i];
+			msg[i].tx_buf = cmd_msg.tx_buf[i];
+		}
+		ddic_cmd.cmd_msg = msg;
 		cmd_opt.flags = MTK_MIPI_DSI_CRTC_ID | MTK_MIPI_DSI_CMD_KICK_IDLE | MTK_MIPI_DSI_GCE_USE_DSI_CMD_EVENT |
 				  (block ? MTK_MIPI_DSI_GCE_BLOCKING_FLUSH : MTK_MIPI_DSI_GCE_NON_BLOCKING_FLUSH);
 		if (no_lock) {
@@ -1467,6 +1466,7 @@ int mi_disp_panel_ddic_send_cmd(struct LCM_setting_table *table,
 			cmd_opt.flags |= (MTK_MIPI_DSI_CMD_EXTERNAL | MTK_MIPI_DSI_CMD_NEED_LOCK);
 		}
 		ret = mtk_mipi_dsi_cmd(NULL, NULL, &cmd_opt, &ddic_cmd);
+		kfree(msg);
 	} else {
 		if (wait_te_send)
 			ret = mtk_ddic_dsi_wait_te_send_cmd(&cmd_msg, block);
@@ -1808,7 +1808,6 @@ int mi_dsi_panel_get_brightness(struct mtk_dsi *dsi,
 int mi_dsi_panel_set_disp_param(struct mtk_dsi *dsi, struct disp_feature_ctl *ctl)
 {
 	int rc = 0;
-	bool need_lock = false;
 	struct mtk_ddp_comp *comp =  NULL;
 	struct mtk_panel_ext *panel_ext = NULL;
 	struct drm_panel *panel = NULL;
@@ -2025,10 +2024,13 @@ int mi_dsi_panel_set_disp_param(struct mtk_dsi *dsi, struct disp_feature_ctl *ct
 		DISP_INFO("DC mode state:%d\n", ctl_temp->feature_val);
 		if (ctl_temp->feature_val == FEATURE_ON){
 			panel_ext->funcs->panel_set_dc(dsi->panel, true);
-			need_lock = true;
 #if IS_ENABLED(CONFIG_DRM_PANEL_L11_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L11A_38_0A_0A_DSC_CMD) || IS_ENABLED(CONFIG_DRM_PANEL_L2M_38_0A_0A_DSC_CMD)
 #ifdef CONFIG_MI_DISP_SILKY_BRIGHTNESS_CRC
-			mtk_ddp_comp_io_cmd(comp, NULL, MI_RESTORE_CRC_LEVEL, &need_lock);
+			{
+				bool need_lock = true;
+
+				mtk_ddp_comp_io_cmd(comp, NULL, MI_RESTORE_CRC_LEVEL, &need_lock);
+			}
 			mtk_ddp_comp_io_cmd(comp, NULL, SET_DC_SYNC_TE_MODE_ON, NULL);
 #endif
 #endif
@@ -2043,63 +2045,44 @@ int mi_dsi_panel_set_disp_param(struct mtk_dsi *dsi, struct disp_feature_ctl *ct
 		mi_cfg->feature_val[DISP_FEATURE_DC] = ctl_temp->feature_val;
 		mi_disp_feature_event_notify_by_type(mi_get_disp_id("primary"), MI_DISP_EVENT_DC, sizeof(ctl_temp->feature_val), ctl_temp->feature_val);
 		break;
-	case DISP_FEATURE_CRC:
-		DISP_INFO("CRC:%d\n", ctl_temp->feature_val);
-		if (mi_cfg->crc_state == ctl_temp->feature_val) {
-			DISP_INFO("CRC is the same, return\n");
+	case DISP_FEATURE_CRC: {
+		void (*set_crc)(struct drm_panel *panel) = NULL;
+
+		if (mi_cfg->crc_state == ctl_temp->feature_val)
 			break;
-		}
+
 		switch (ctl_temp->feature_val) {
 		case CRC_SRGB:
-		{
-			if (!panel_ext->funcs->panel_set_crc_srgb)
-				break;
-			if(mi_cfg->feature_val[DISP_FEATURE_DOZE_BRIGHTNESS] != DOZE_TO_NORMAL){
-				DISP_INFO("Has enter doze, crc return\n");
-				break;
-			}
-			pr_info("CRC srgb");
-			panel_ext->funcs->panel_set_crc_srgb(dsi->panel);
+			set_crc = panel_ext->funcs->panel_set_crc_srgb;
 			break;
-		}
 		case CRC_P3:
-		{
-			if (!panel_ext->funcs->panel_set_crc_p3)
-				break;
-			pr_info("CRC p3");
-			panel_ext->funcs->panel_set_crc_p3(dsi->panel);
+			set_crc = panel_ext->funcs->panel_set_crc_p3;
 			break;
-		}
 		case CRC_P3_D65:
-		{
-			if (!panel_ext->funcs->panel_set_crc_p3_d65)
-				break;
-			pr_info("CRC p3 d65");
-			panel_ext->funcs->panel_set_crc_p3_d65(dsi->panel);
+			set_crc = panel_ext->funcs->panel_set_crc_p3_d65;
 			break;
-		}
 		case CRC_P3_FLAT:
-		{
-			if (!panel_ext->funcs->panel_set_crc_p3_flat)
-				break;
-			pr_info("CRC p3 flat");
-			panel_ext->funcs->panel_set_crc_p3_flat(dsi->panel);
+			set_crc = panel_ext->funcs->panel_set_crc_p3_flat;
 			break;
-		}
 		case CRC_OFF:
-		{
-			if (!panel_ext->funcs->panel_set_crc_off)
-				break;
-			pr_info("CRC off");
-			panel_ext->funcs->panel_set_crc_off(dsi->panel);
+			set_crc = panel_ext->funcs->panel_set_crc_off;
 			break;
 		}
-		default:
+		if (!panel || !set_crc) {
+			pr_info_ratelimited("[RUBENS-CRC] no panel callback for mode %d\n",
+					    ctl_temp->feature_val);
 			break;
 		}
+		if (ctl_temp->feature_val == CRC_SRGB &&
+		    mi_cfg->feature_val[DISP_FEATURE_DOZE_BRIGHTNESS] != DOZE_TO_NORMAL) {
+			pr_info_ratelimited("[RUBENS-CRC] skipping sRGB in doze\n");
+			break;
+		}
+		set_crc(panel);
 		mi_cfg->crc_state = ctl_temp->feature_val;
 		DISP_INFO(" CRC: end mi_cfg->crc_state = %d\n", mi_cfg->crc_state);
 		break;
+	}
 	case DISP_FEATURE_FLAT_MODE:
 	case DISP_FEATURE_GIR:
 		if (panel_ext && panel_ext->funcs && panel_ext->funcs->panel_get_gir_status) {
@@ -2279,7 +2262,6 @@ int mi_dsi_panel_set_fp_unlock_state(struct mtk_dsi *dsi,
 {
 	int rc = 0;
 	struct mtk_ddp_comp *comp = NULL;
-	struct mtk_panel_ext *panel_ext = NULL;
 
 	pr_info("fp_unlock_value:%d \n", fp_unlock_value);
 	if (!dsi) {
@@ -2295,7 +2277,8 @@ int mi_dsi_panel_set_fp_unlock_state(struct mtk_dsi *dsi,
 
 #ifdef CONFIG_MI_DISP_FP_STATE
 	if (fp_unlock_value == FINGERPRINT_UNLOCK_SUCCESS) {
-		panel_ext = mtk_dsi_get_panel_ext(comp);
+		struct mtk_panel_ext *panel_ext = mtk_dsi_get_panel_ext(comp);
+
 		if (!(panel_ext && panel_ext->funcs && panel_ext->funcs->fp_state_restore_backlight)) {
 			pr_info("%s fp_state_restore_backlight func not defined\n", __func__);
 			return -EFAULT;
@@ -2309,12 +2292,7 @@ int mi_dsi_panel_set_fp_unlock_state(struct mtk_dsi *dsi,
 
 int mi_dsi_panel_set_count_info(struct mtk_dsi *dsi, struct disp_count_info *count_info)
 {
-	struct mtk_ddp_comp *comp =  NULL;
-	struct mtk_panel_ext *panel_ext = NULL;
 	int rc = 0;
-
-	comp = &dsi->ddp_comp;
-	panel_ext = mtk_dsi_get_panel_ext(comp);
 
 	if (!dsi || !count_info) {
 		DISP_ERROR("invalid params\n");

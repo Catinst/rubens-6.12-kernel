@@ -1499,7 +1499,7 @@ static int aw86927_haptic_auto_bst_enable(struct aw86927 *aw86927,
 
 void aw86927_haptic_set_gain(struct aw86927 *aw86927, unsigned char gain)
 {
-	unsigned char comp_gain = 0;
+	unsigned int comp_gain;
 	aw_dbg("%s enter!\n", __func__);
 
 	if (aw86927->ram_vbat_comp == AW86927_RAM_VBAT_COMP_ENABLE) {
@@ -1511,6 +1511,7 @@ void aw86927_haptic_set_gain(struct aw86927 *aw86927, unsigned char gain)
 			aw_dbg("%s comp gain limit is %d\n", __func__,
 				comp_gain);
 		}
+		aw86927_i2c_write(aw86927, AW86927_REG_PLAYCFG2, comp_gain);
 	} else {
 		aw_dbg("%s: disable compsensation, vbat=%d, vbat_min=%d, vbat_ref=%d",
 			 __func__, aw86927->vbat, AW_VBAT_MIN, AW_VBAT_REFER);
@@ -4624,7 +4625,7 @@ int aw86927_haptics_erase(struct input_dev *dev, int effect_id)
 
 void aw86927_haptics_set_gain_work_routine(struct work_struct *work)
 {
-	unsigned char comp_level = 0;
+	unsigned int comp_level;
 	struct aw86927 *aw86927 =
 	    container_of(work, struct aw86927, set_gain_work);
 
@@ -4650,6 +4651,7 @@ void aw86927_haptics_set_gain_work_routine(struct work_struct *work)
 			aw_dbg("%s: comp level limit is %d ",
 				 __func__, comp_level);
 		}
+		aw86927_i2c_write(aw86927, AW86927_REG_PLAYCFG2, comp_level);
 	} else {
 		aw_dbg("%s: disable compsensation, vbat=%d, vbat_min=%d, vbat_ref=%d",
 			 __func__, aw86927->vbat, AW_VBAT_MIN, AW_VBAT_REFER);

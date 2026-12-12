@@ -182,6 +182,7 @@ mediatek-cpufreq-hw.ko
 rps_perf.ko
 scp.ko
 sensorhub.ko
+elliptic.ko
 ccmni.ko
 ccci_util_lib.ko
 ccci_auxadc.ko
@@ -194,6 +195,10 @@ mtk_low_battery_throttling.ko
 connadp.ko
 connfem.ko
 conninfra.ko
+connscp.ko
+gps_drv_dl_v050.ko
+gps_pwr.ko
+gps_scp.ko
 wmt_chrdev_wifi_connac2.ko
 rfkill.ko
 cfg80211.ko

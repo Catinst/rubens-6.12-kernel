@@ -4,12 +4,15 @@
  */
 
 #include <linux/clk.h>
+#include <linux/err.h>
 #include <linux/iopoll.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/of_irq.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
+#include <linux/uaccess.h>
 #include <drm/drm_file.h>
 #include <drm/drm_ioctl.h>
 
@@ -924,10 +927,10 @@ err:
 	return ret;
 }
 
-/* RUBENS-PORT: Bridge stock 5.10 MediaTek PQ DRM IOCTLs (0x1D..0x51) into
- * 6.12 mtk_drm_ioctl_pq_proxy() so HyperOS/Android 12 vendor PQ services
- * can control color modes (Original/Vivid/Saturated), CCORR, Gamma, AAL, C3D.
- */
+static int disp_pq_legacy_frame(struct drm_crtc *crtc,
+				const struct mtk_drm_pq_proxy_ctl *proxy);
+
+/* Stock 5.10 combines frame writes and proxy operations in one ioctl range. */
 long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	struct drm_file *file_priv = file->private_data;
@@ -936,6 +939,7 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 	struct mtk_drm_pq_proxy_ctl proxy;
 	unsigned int nr = DRM_IOCTL_NR(cmd);
 	unsigned int pq_type, pq_cmd;
+	int status;
 
 	if (!file_priv || !file_priv->minor || !file_priv->minor->dev)
 		return -ENODEV;
@@ -1016,54 +1020,61 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 	proxy.size = _IOC_SIZE(cmd);
 	proxy.data = (void *)arg;
 
-	pr_info_once("[RUBENS-PQ] bridged 5.10 legacy PQ DRM ioctl 0x%x -> pq_type=%u pq_cmd=%u\n",
-		     nr - DRM_COMMAND_BASE, pq_type, pq_cmd);
-	return mtk_drm_ioctl_pq_proxy(dev, &proxy, file_priv);
+	switch (pq_cmd) {
+	case PQ_GAMMA_SET_12BIT_GAMMALUT:
+	case PQ_CCORR_SET_CCORR:
+	case PQ_GAMMA_SET_GAMMALUT:
+	case PQ_COLOR_SET_COLOR_REG:
+	case PQ_AAL_INIT_REG:
+	case PQ_AAL_SET_PARAM:
+	case PQ_C3D_SET_LUT:
+	case PQ_TDSHP_SET_REG:
+	case PQ_C3D_BYPASS:
+	case PQ_GAMMA_BYPASS_GAMMA:
+	case PQ_COLOR_BYPASS:
+		if (!drm_crtc_find(dev, file_priv, proxy.crtc_id))
+			status = -ENOENT;
+		else
+			status = disp_pq_legacy_frame(crtc, &proxy);
+		break;
+	default:
+		status = mtk_drm_ioctl_pq_proxy(dev, &proxy, file_priv);
+		break;
+	}
+
+	pr_info_ratelimited("[RUBENS-PQ] ioctl=0x%x pq_type=%u pq_cmd=%u size=%u ret=%d\n",
+			    nr - DRM_COMMAND_BASE, pq_type, pq_cmd, proxy.size, status);
+	return status;
 }
 
 bool is_pq_frame_cfg_need_wait_done(struct mtk_drm_crtc *mtk_crtc,
 			struct mtk_drm_pq_param *requests, unsigned int cmds_len)
 {
-	bool ret = false;
-	bool found = false;
-	bool is_gamma_frame_cfg = false, is_c3d_frame_cfg = false;
-	int index;
-	unsigned int i,j;
+	bool gamma = false, c3d = false;
+	unsigned int i, j, index;
 	struct mtk_ddp_comp *comp;
 
 	for (index = 0; index < cmds_len; index++) {
 		unsigned int cmd = requests[index].cmd & 0xffff;
 
-		if (cmd == PQ_C3D_SET_LUT || cmd == PQ_GAMMA_SET_12BIT_GAMMALUT) {
-			found = true;
-			if (cmd == PQ_GAMMA_SET_12BIT_GAMMALUT)
-				is_gamma_frame_cfg = true;
-			if (cmd == PQ_C3D_SET_LUT)
-				is_c3d_frame_cfg = true;
-			break;
-		}
+		if (cmd == PQ_GAMMA_SET_12BIT_GAMMALUT)
+			gamma = true;
+		if (cmd == PQ_C3D_SET_LUT)
+			c3d = true;
 	}
 
-	if (found) {
-		for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
-			if (mtk_ddp_comp_get_type(comp->id) == MTK_DISP_GAMMA) {
-				struct mtk_disp_gamma *gamma_data = comp_to_gamma(comp);
+	if (!gamma && !c3d)
+		return false;
 
-				if ((gamma_data->auto_flip == 0) && is_gamma_frame_cfg)
-					ret = true;
-				break;
-			}
-			if (mtk_ddp_comp_get_type(comp->id) == MTK_DISP_C3D) {
-				struct mtk_disp_c3d *c3d_data = comp_to_c3d(comp);
-
-				if ((c3d_data->auto_flip == 0) && is_c3d_frame_cfg)
-					ret = true;
-				break;
-			}
-		}
+	for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
+		if (gamma && mtk_ddp_comp_get_type(comp->id) == MTK_DISP_GAMMA &&
+		    !comp_to_gamma(comp)->auto_flip)
+			return true;
+		if (c3d && mtk_ddp_comp_get_type(comp->id) == MTK_DISP_C3D &&
+		    !comp_to_c3d(comp)->auto_flip)
+			return true;
 	}
-
-	return ret;
+	return false;
 }
 
 int mtk_drm_ioctl_pq_frame_config(struct drm_device *dev, void *data,
@@ -1092,17 +1103,49 @@ int mtk_drm_ioctl_pq_frame_config(struct drm_device *dev, void *data,
 	return ret;
 }
 
-int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_handle,
-	void *data, bool user_lock)
+static int disp_pq_legacy_config_comp(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
+				      struct mtk_drm_pq_param *request)
 {
-	struct mtk_drm_pq_config_ctl *params = data;
-	unsigned int cmds_len = params->len;
+	unsigned int cmd = request->cmd & 0xffff;
+	void *data = request->data;
+
+	switch (cmd) {
+	case PQ_C3D_SET_LUT: {
+		struct DISP_C3D_LUT *lut = data;
+		int bins = comp_to_c3d(comp)->bin_num;
+
+		lut->bin_num = bins > 0 ? bins : 17;
+		break;
+	}
+	case PQ_CCORR_SET_CCORR: {
+		struct DRM_DISP_CCORR_COEF_T *coef = data;
+
+		/* 5.10 passes hw_id where 6.12 expects the pipe's linearity. */
+		coef->linear = comp_to_ccorr(comp)->is_linear;
+		break;
+	}
+	case PQ_C3D_BYPASS:
+	case PQ_GAMMA_BYPASS_GAMMA:
+	case PQ_COLOR_BYPASS:
+		if (!comp->funcs || !comp->funcs->bypass || comp->blank_mode)
+			return -EOPNOTSUPP;
+		mtk_ddp_comp_bypass(comp, !!*(u32 *)data, PQ_FEATURE_HAL_USER, handle);
+		return 0;
+	}
+
+	return mtk_ddp_comp_pq_frame_config(comp, handle, cmd, data, request->size);
+}
+
+/* Only the legacy bridge supplies a single, already converted kernel payload. */
+static int disp_pq_submit_frame(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_handle,
+				struct mtk_drm_pq_param *requests, unsigned int cmds_len,
+				unsigned int check_trigger, bool user_lock, bool legacy)
+{
 	struct mtk_cmdq_cb_data *cb_data = NULL;
 	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	struct cmdq_pkt *pq_cmdq_handle;
 	struct mtk_ddp_comp *comp;
-	struct mtk_drm_pq_param requests[REQUEST_MAX_COUNT];
-	unsigned int check_trigger = params->check_trigger;
+	int status = legacy ? -ENODEV : 0;
 	unsigned int i, j, k;
 	int index = drm_crtc_index(crtc);
 	bool is_atomic_commit = cmdq_handle;
@@ -1113,28 +1156,14 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 	DDPDBG("%s:%d ++, crtc index:%d\n", __func__, __LINE__, index);
 	mtk_drm_trace_begin("disp_pq_helper_frame_config");
 
-	if (!cmds_len || cmds_len > REQUEST_MAX_COUNT || params->data == NULL) {
-		PQ_ERR("%s:%d, invalid requests for pq config\n",
-			__func__, __LINE__);
-		mtk_drm_trace_end();
-
-		return -1;
-	}
-
-	if (copy_from_user(&requests, params->data, sizeof(struct mtk_drm_pq_param) * cmds_len)) {
-		mtk_drm_trace_end();
-
-		return -1;
-	}
-
 	if (is_atomic_commit)
 		pq_cmdq_handle = cmdq_handle;
 	else {
 		pq_cmdq_handle = cmdq_pkt_create(mtk_crtc->gce_obj.client[CLIENT_CFG]);
-		if (!pq_cmdq_handle) {
-			PQ_ERR("%s:%d NULL cmdq handle\n", __func__, __LINE__);
+		if (IS_ERR_OR_NULL(pq_cmdq_handle)) {
+			PQ_ERR("%s:%d failed to create cmdq handle\n", __func__, __LINE__);
 			mtk_drm_trace_end();
-			return -1;
+			return pq_cmdq_handle ? PTR_ERR(pq_cmdq_handle) : -ENOMEM;
 		}
 		mtk_vidle_user_power_keep_by_gce(DISP_VIDLE_USER_DISP_CMDQ, pq_cmdq_handle,
 				mtk_get_gpr(mtk_crtc, pq_cmdq_handle));
@@ -1172,7 +1201,7 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 		uint32_t ksize = 0, usize, in_size, out_size;
 		const struct pq_cmd_prop *cmd_prop;
 
-		if (pq_type >= MTK_DISP_PQ_TYPE_MAX || !requests[k].size)
+		if (pq_type >= ARRAY_SIZE(pq_module_matches) || !requests[k].size)
 			continue;
 
 		cmd_prop = disp_pq_get_pq_cmd_prop(cmd);
@@ -1203,6 +1232,15 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 				char stack_kdata[128];
 				char *kdata = NULL;
 
+				if (legacy) {
+					status = disp_pq_legacy_config_comp(comp, pq_cmdq_handle,
+									   &requests[k]);
+					if (status < 0)
+						goto config_done;
+					status = 0;
+					continue;
+				}
+
 				if (in_size <= sizeof(stack_kdata))
 					kdata = stack_kdata;
 				else
@@ -1230,14 +1268,18 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 			}
 		}
 	}
+config_done:
 	if (!is_atomic_commit)
 		mtk_vidle_user_power_release_by_gce(DISP_VIDLE_USER_DISP_CMDQ, pq_cmdq_handle);
 
 	/* atomic commit will flush in crtc */
 	if (!is_atomic_commit) {
-		cb_data = kmalloc(sizeof(*cb_data), GFP_KERNEL);
-		if (!cb_data) {
-			PQ_ERR("cb data creation failed\n");
+		if (!status) {
+			cb_data = kmalloc(sizeof(*cb_data), GFP_KERNEL);
+			if (!cb_data)
+				status = -ENOMEM;
+		}
+		if (status) {
 			cmdq_pkt_destroy(pq_cmdq_handle);
 			if (need_wait_done) {
 				need_wait_done = false;
@@ -1246,7 +1288,7 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 			}
 			CRTC_MMP_MARK(index, pq_frame_config, (unsigned long)pq_cmdq_handle, 0xE0000001);
 			mtk_drm_trace_end();
-			return -1;
+			return status;
 		}
 
 		cb_data->crtc = crtc;
@@ -1288,7 +1330,8 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 		mtk_drm_trace_begin("flush+check_trigger");
 		if (user_lock)
 			mtk_vidle_user_power_keep(DISP_VIDLE_USER_CRTC);
-		if (cmdq_pkt_flush_threaded(pq_cmdq_handle, frame_cmdq_cb, cb_data) < 0) {
+		status = cmdq_pkt_flush_threaded(pq_cmdq_handle, frame_cmdq_cb, cb_data);
+		if (status < 0) {
 			PQ_ERR("failed to flush %s\n", __func__);
 			if (need_wait_done) {
 				need_wait_done = false;
@@ -1297,6 +1340,7 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 			}
 			kfree(cb_data);
 			CRTC_MMP_MARK(index, pq_frame_config, (unsigned long)pq_cmdq_handle, 0xE0000003);
+			cmdq_pkt_destroy(pq_cmdq_handle);
 		} else if (check_trigger && !mtk_drm_use_retrigger(priv))
 			mtk_crtc_check_trigger(mtk_crtc, check_trigger == CHECK_TRIGGER_DELAY
 						|| mtk_crtc->msync2.msync_frame_status, !user_lock);
@@ -1314,7 +1358,125 @@ int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_han
 	DDPDBG("%s:%d --\n", __func__, __LINE__);
 	mtk_drm_trace_end();
 
+	return status < 0 ? status : 0;
+}
+
+int disp_pq_helper_frame_config(struct drm_crtc *crtc, struct cmdq_pkt *cmdq_handle,
+	void *data, bool user_lock)
+{
+	struct mtk_drm_pq_config_ctl *params = data;
+	struct mtk_drm_pq_param requests[REQUEST_MAX_COUNT];
+
+	if (!params || !params->len || params->len > ARRAY_SIZE(requests) || !params->data)
+		return -EINVAL;
+	if (copy_from_user(requests, params->data, sizeof(*requests) * params->len))
+		return -EFAULT;
+
+	return disp_pq_submit_frame(crtc, cmdq_handle, requests, params->len,
+				    params->check_trigger, user_lock, false);
+}
+
+/* The 5.10 register array predates the dirty flag and the clarity bank. */
+static int disp_pq_legacy_tdshp(struct TDSHP_CLARITY_REG *config,
+				const void __user *src, u32 usize)
+{
+	struct DISP_TDSHP_REG *regs = &config->disp_tdshp_regs;
+	struct {
+		u32 through_ink_sel[4];
+		u32 bypass_high_to_edge_mag_th[110];
+		u32 edge_trend[3];
+		u32 weight_mag, weight_mono, weight_trend;
+		u32 limit_u, limit_l, enable, gain;
+		u32 yconst, yoffset_sel, yoffset;
+		u32 post_ylev[19];
+	} old = {};
+
+	static_assert(sizeof(old) == 584);
+	if (copy_from_user(&old, src, min_t(size_t, usize, sizeof(old))))
+		return -EFAULT;
+
+	config->dirty_flg = TDSHP_REG_DIRTY;
+	memcpy(regs, old.through_ink_sel, sizeof(old.through_ink_sel));
+	/* Leave the new tdshp_adap_luma_bp zero and skip removed EDF fields. */
+	memcpy((u8 *)regs + offsetof(struct DISP_TDSHP_REG, tdshp_bypass_high),
+	       old.bypass_high_to_edge_mag_th, sizeof(old.bypass_high_to_edge_mag_th));
+	regs->edf_bld_wgt_mag = old.weight_mag;
+	regs->edf_bld_wgt_mono = old.weight_mono;
+	regs->tdshp_cboost_lmt_u = old.limit_u;
+	regs->tdshp_cboost_lmt_l = old.limit_l;
+	regs->tdshp_cboost_en = old.enable;
+	regs->tdshp_cboost_gain = old.gain;
+	regs->tdshp_cboost_yconst = old.yconst;
+	regs->tdshp_cboost_yoffset_sel = old.yoffset_sel;
+	regs->tdshp_cboost_yoffset = old.yoffset;
+	memcpy((u8 *)regs + offsetof(struct DISP_TDSHP_REG, tdshp_post_ylev_p048),
+	       old.post_ylev, sizeof(old.post_ylev));
 	return 0;
+}
+
+static void disp_pq_legacy_aal_param(struct DISP_AAL_PARAM *param)
+{
+	/* 5.10 has three 13-bit gains immediately followed by the DRE pointer. */
+	u8 *gains = (u8 *)param + offsetof(struct DISP_AAL_PARAM, silky_gain_range);
+
+	memcpy(&param->dre30_gain, gains + sizeof(param->silky_bright_gain),
+	       sizeof(param->dre30_gain));
+	memmove(param->silky_bright_gain, gains, sizeof(param->silky_bright_gain));
+	param->silky_gain_range = 8192;
+	param->global_curve_trigger = true;
+	param->local_curve_trigger = !!param->dre30_gain;
+	param->cabc_trigger = true;
+}
+
+static int disp_pq_legacy_frame(struct drm_crtc *crtc,
+				const struct mtk_drm_pq_proxy_ctl *proxy)
+{
+	struct pq_common_data *pq_data = to_mtk_crtc(crtc)->pq_data;
+	struct mtk_drm_pq_param request = { .cmd = proxy->cmd };
+	const void __user *src = (const void __user *)proxy->data;
+	u32 cmd = proxy->cmd & 0xffff;
+	u32 usize = proxy->size;
+	const struct pq_cmd_prop *prop = disp_pq_get_pq_cmd_prop(cmd);
+	u32 ksize;
+	int ret;
+
+	if (!pq_data || atomic_read(&pq_data->pipe_info_filled) != 1)
+		return -EAGAIN;
+	if (!src || !usize)
+		return -EINVAL;
+	if (cmd == PQ_C3D_SET_LUT && usize < offsetof(struct DISP_C3D_LUT, bin_num))
+		return -EINVAL;
+
+	if (cmd == PQ_C3D_BYPASS || cmd == PQ_GAMMA_BYPASS_GAMMA || cmd == PQ_COLOR_BYPASS) {
+		if (usize != sizeof(u32))
+			return -EINVAL;
+		ksize = sizeof(u32);
+	} else {
+		if (!prop || !prop->size || prop->size > PQ_MAX_DATA_SIZE_EXT)
+			return -EINVAL;
+		ksize = prop->size;
+	}
+
+	request.size = ksize;
+	request.data = kzalloc(ksize, GFP_KERNEL);
+	if (!request.data)
+		return -ENOMEM;
+
+	if (cmd == PQ_TDSHP_SET_REG && usize != ksize) {
+		ret = disp_pq_legacy_tdshp(request.data, src, usize);
+	} else {
+		if (cmd == PQ_C3D_SET_LUT)
+			usize = offsetof(struct DISP_C3D_LUT, bin_num);
+		ret = copy_from_user(request.data, src, min(usize, ksize)) ? -EFAULT : 0;
+		if (!ret && cmd == PQ_AAL_SET_PARAM &&
+		    usize == offsetof(struct DISP_AAL_PARAM, dre30_gain))
+			disp_pq_legacy_aal_param(request.data);
+	}
+	if (!ret)
+		ret = disp_pq_submit_frame(crtc, NULL, &request, 1, CHECK_TRIGGER_DELAY,
+					   true, true);
+	kfree(request.data);
+	return ret;
 }
 
 static void disp_pq_helper_fill_tuning_table(struct mtk_ddp_comp *comp,
@@ -1746,10 +1908,10 @@ int disp_pq_proxy_virtual_get_pq_caps(struct drm_crtc *crtc,
 	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	struct DISP_PQ_CAPS *pq_caps = data;
 	struct mtk_ddp_comp *comp = NULL;
-	int i, j, ret, cap_num, pq_type;
+	int i, j, cap_num, pq_type;
 
 	cap_num = size / sizeof(struct DISP_PQ_HW_CAPS);
-	for_each_comp_in_cur_crtc_path(comp, to_mtk_crtc(crtc), i, j) {
+	for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
 		pq_type = disp_pq_get_comp_pq_type(comp);
 		if (pq_type >= 0 && pq_type < cap_num)
 			mtk_ddp_comp_io_cmd(comp, NULL, GET_PQ_CAPS, pq_caps);
