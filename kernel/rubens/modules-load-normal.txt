@@ -248,6 +248,7 @@ ccd_rpmsg.ko
 mtk_ccd_remoteproc.ko
 mtk-vmm-regulator.ko
 mtk_hcp_isp71.ko
+mtk-ipesys-me.ko
 mtk_imgsys_cmdq_isp71.ko
 mtk_imgsys_isp71.ko
 mtk_imgsys_v4l2.ko

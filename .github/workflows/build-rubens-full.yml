@@ -204,32 +204,46 @@ jobs:
           fi
           # Phase B: Redmi K50 quad-camera sensors, EEPROMs, CCU/HCP/IMGSYS/ISP7.1, and V4L2 vcodec
           JOBS=$(nproc)
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/ccusys \
+          build_vendor_clean() {
+            local rel="$1"
+            shift
+            (
+              source "$PWD/kernel/xaga/scripts/toolchain.sh"
+              export PATH="${CLANG:-/usr}/bin:$PATH"
+              local DM="$PWD/kernel/kernel_device_modules-6.12"
+              local OUT="$PWD/out/gki-device"
+              local K="$PWD/kernel-6.12"
+              local MDIR
+              MDIR=$(realpath -e "$DM/$rel")
+              local SYMS
+              SYMS=$(mktemp "$OUT/clean-exports.XXXXXX")
+              trap 'rm -f "$SYMS"' EXIT
+              python3 kernel/xaga/scripts/vendor-symbols.py "$DM" "$OUT" "$rel" dummy > "$SYMS"
+              make -C "$K" O="$OUT" M="$MDIR" \
+                LLVM=1 LLVM_IAS=1 ARCH=arm64 MTK_PLATFORM=mt6895 \
+                DEVICE_MODULES_PATH="$DM" KCFLAGS="-I$DM/include -I$DM/include/uapi" \
+                KBUILD_EXTRA_SYMBOLS="$SYMS" KBUILD_MODPOST_WARN=1 -j"$JOBS" "$@" modules
+            )
+          }
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/ccusys \
             CONFIG_MTK_CCU_RPROC=m
           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
             bash kernel/xaga/scripts/build-vendor-one.sh \
             drivers/misc/mediatek/vmm_regulator \
             CONFIG_MTK_VMM_REGULATOR=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71 \
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71 \
             CONFIG_VIDEO_MTK_ISP_HCP_ISP71=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71 \
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/mtk-ipesys-me \
+            CONFIG_VIDEO_MTK_ISP_IPESYS=m
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71 \
             CONFIG_VIDEO_MTK_ISP_IMGSYS_CMDQ_ISP71=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71 \
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71 \
             CONFIG_VIDEO_MTK_ISP_IMGSYS_71=m
-          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
-            bash kernel/xaga/scripts/build-vendor-one.sh \
-            ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/common \
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/common \
             CONFIG_VIDEO_MTK_ISP_IMGSYS=m
           test -s vendor/mediatek/kernel_modules/mtkcam/ccusys/mtk_ccuv.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71/mtk_hcp_isp71.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/mtk-ipesys-me/mtk-ipesys-me.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71/mtk_imgsys_cmdq_isp71.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71/mtk_imgsys_isp71.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/imgsys/common/mtk_imgsys_v4l2.ko
@@ -304,6 +318,7 @@ jobs:
           for auth_ko in \
             vendor/mediatek/kernel_modules/mtkcam/ccusys/mtk_ccuv.ko \
             vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71/mtk_hcp_isp71.ko \
+            vendor/mediatek/kernel_modules/mtkcam/mtk-ipesys-me/mtk-ipesys-me.ko \
             vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71/mtk_imgsys_cmdq_isp71.ko \
             vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71/mtk_imgsys_isp71.ko \
             vendor/mediatek/kernel_modules/mtkcam/imgsys/common/mtk_imgsys_v4l2.ko \
