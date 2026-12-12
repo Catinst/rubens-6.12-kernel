@@ -11,10 +11,13 @@ bash "$WS/kernel/xaga/scripts/gki-device-config.sh"
 if [ -f "$OUT/vmlinux" ] && [ "$(cat "$OUT/.xaga-gki-tools" 2>/dev/null || true)" != "$XAGA_TOOLCHAIN_ID" ]; then
   make -C "$WS/kernel-6.12" O="$OUT" ARCH=arm64 "LLVM=$LLVM" clean
 fi
+: > "$OUT/.scmversion"
 KCONFIG_EXT_PREFIX="$WS/kernel/kernel_device_modules-6.12/" \
 make -C "$WS/kernel-6.12" O="$OUT" ARCH=arm64 "LLVM=$LLVM" \
+  LOCALVERSION="" \
   KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Snow}" KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-rubens}" \
   "RUSTC=$RUSTC" "BINDGEN=$BINDGEN" -j"${JOBS:-16}" Image modules
+echo "Built kernelrelease: $(cat "$OUT/include/config/kernel.release" 2>/dev/null || true)"
 printf '%s\n' "$XAGA_TOOLCHAIN_ID" > "$OUT/.xaga-gki-tools"
 python3 - "$REFERENCE/Module.symvers" "$OUT/Module.symvers" <<'PY'
 import json
