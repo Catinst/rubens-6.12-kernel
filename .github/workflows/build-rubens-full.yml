@@ -229,7 +229,8 @@ jobs:
           OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
             bash kernel/xaga/scripts/build-vendor-one.sh \
             ../../vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera \
-            CONFIG_VIDEO_MTK_CAM_ISP_MT6895=m
+            CONFIG_VIDEO_MTK_CAM_ISP_MT6895=m \
+            DM="$PWD/kernel/kernel_device_modules-6.12"
           test -s vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2/imgsensor.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2/custom/camera_eeprom_v4l2.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-isp.ko
@@ -273,6 +274,8 @@ jobs:
           # Explicitly ensure rubens Phase B authoritative .ko override any 6.12 duplicates
           for auth_ko in \
             vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-isp.ko \
+            vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-plat-util.ko \
+            vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-plat-mt6895.ko \
             vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2/imgsensor.ko \
             vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2/custom/camera_eeprom_v4l2.ko \
             vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-common.ko \
