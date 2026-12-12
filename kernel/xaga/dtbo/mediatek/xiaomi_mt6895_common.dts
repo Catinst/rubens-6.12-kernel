@@ -11946,7 +11946,7 @@
 		vbus-current = <1800000>;
 		charger = <&mt6375_chg>;
 		tcpc = "type_c_port0";
-		mediatek,bypss-typec-sink = <1>;
+		/* RUBENS-PORT: drop mediatek,bypss-typec-sink so plug-in switches to USB_ROLE_DEVICE immediately without waiting 10-26s for BC1.2 */
 		port {
 			usb_role: endpoint@0 {
 				remote-endpoint = <&mtu3_drd_switch>;
