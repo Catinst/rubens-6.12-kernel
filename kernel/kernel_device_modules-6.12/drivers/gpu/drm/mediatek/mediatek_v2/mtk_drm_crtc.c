@@ -19307,6 +19307,22 @@ static int mtk_crtc_first_enable_ddp_config(struct mtk_drm_crtc *mtk_crtc)
 			     mtk_crtc->gce_obj.event[EVENT_CMD_EOF]);
 	cmdq_pkt_clear_event(cmdq_handle,
 			     mtk_crtc->gce_obj.event[EVENT_VDO_EOF]);
+	/*
+	 * RUBENS-PORT: mtk_crtc_start_trig_loop() (which initializes
+	 * EVENT_STREAM_EOF=1) runs AFTER mtk_crtc_first_enable_ddp_config().
+	 * Seed EVENT_STREAM_EOF before the first frame_done/round_corner wait
+	 * on MT6895 CRTC0 CMD handoff so the 4416B first DDP config packet
+	 * (including RDMA0 IRQ_LEVEL_NORMAL) never times out and gets dropped.
+	 */
+	if (priv->data->mmsys_id == MMSYS_MT6895 &&
+	    drm_crtc_index(crtc) == 0 &&
+	    output_comp &&
+	    output_comp->id == DDP_COMPONENT_DSI0 &&
+	    mtk_crtc_is_frame_trigger_mode(crtc) &&
+	    !mtk_crtc->trig_loop_cmdq_handle) {
+		cmdq_pkt_set_event(cmdq_handle,
+				   mtk_crtc->gce_obj.event[EVENT_STREAM_EOF]);
+	}
 	mtk_crtc_wait_frame_done(mtk_crtc, cmdq_handle, DDP_FIRST_PATH, 0);
 
 	/*1. Show LK logo only */
@@ -19489,8 +19505,12 @@ static int mtk_crtc_first_enable_ddp_config(struct mtk_drm_crtc *mtk_crtc)
 			readl(output_comp->regs + 0x400));
 	}
 
-	cmdq_pkt_flush(cmdq_handle);
+	ret = cmdq_pkt_flush(cmdq_handle);
 	cmdq_pkt_destroy(cmdq_handle);
+	if (ret < 0) {
+		DDPPR_ERR("%s: first DDP flush failed: %d\n", __func__, ret);
+		return ret;
+	}
 
 	if (mtk_crtc_is_frame_trigger_mode(&mtk_crtc->base)) {
 		CRTC_MMP_MARK(0, set_dirty, FIRST_ENABLE_DDP_CONFIG, __LINE__);
