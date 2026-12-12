@@ -16182,6 +16182,18 @@ skip_change_mipi:
 		mtk_crtc_pkt_create(&cmdq_handle2, &mtk_crtc->base,
 			mtk_crtc->gce_obj.client[CLIENT_CFG]);
 		mtk_dsi_poll_for_idle(dsi, cmdq_handle2);
+#ifdef CONFIG_MI_DISP
+		/*
+		 * RUBENS-PORT: match 5.10 L11A quirk - wait next TE edge before
+		 * releasing stream after fps switch to prevent top-row white line.
+		 */
+		if (mtk_dsi_is_cmd_mode(&dsi->ddp_comp)) {
+			cmdq_pkt_clear_event(cmdq_handle2,
+				mtk_crtc->gce_obj.event[EVENT_TE]);
+			cmdq_pkt_wfe(cmdq_handle2,
+				mtk_crtc->gce_obj.event[EVENT_TE]);
+		}
+#endif
 		cmdq_pkt_set_event(cmdq_handle2,
 			mtk_crtc->gce_obj.event[EVENT_CABC_EOF]);
 		cmdq_pkt_set_event(cmdq_handle2,

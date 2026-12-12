@@ -371,12 +371,34 @@ void mtu3_start(struct mtu3 *mtu)
 
 void mtu3_stop(struct mtu3 *mtu)
 {
+	unsigned long flags;
+	bool was_connected = false;
+
 	dev_dbg(mtu->dev, "%s\n", __func__);
 
 	mtu3_intr_disable(mtu);
 
 	if (mtu->softconnect)
 		mtu3_dev_on_off(mtu, 0);
+
+	/*
+	 * RUBENS-PORT: mtu3_intr_disable() masks disconnect IRQs, so switching
+	 * out of device mode on cable unplug left udc state stuck at
+	 * "configured" (phantom USB debugging/charging notification) and
+	 * leaked the pm_runtime_get() taken in mtu3_u2_common_isr() (-EBUSY
+	 * blocking s2idle). Notify gadget disconnect and balance pm_runtime.
+	 */
+	spin_lock_irqsave(&mtu->lock, flags);
+	if (mtu->connected || mtu->g.state != USB_STATE_NOTATTACHED) {
+		was_connected = mtu->connected;
+		mtu->connected = 0;
+		mtu->g.speed = USB_SPEED_UNKNOWN;
+		mtu3_gadget_disconnect(mtu);
+	}
+	spin_unlock_irqrestore(&mtu->lock, flags);
+
+	if (was_connected)
+		pm_runtime_put(mtu->dev);
 
 	mtu->is_active = 0;
 	mtu3_dev_power_down(mtu);
