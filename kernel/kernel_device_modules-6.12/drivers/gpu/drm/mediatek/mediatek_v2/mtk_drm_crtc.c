@@ -9256,6 +9256,44 @@ void mtk_drm_crtc_mode_check(struct drm_crtc *crtc,
 	old_mode = &old_state->adjusted_mode;
 	new_mode = &new_state->adjusted_mode;
 
+	/*
+	 * RUBENS-PORT: Keep the active FHD+ mode across HWC blank commits
+	 * that reset DISP_MODE_IDX to the default WQHD mode (0). Based on
+	 * the stock 5.10 resolution-switch workaround for HWC.
+	 */
+	if (priv && priv->data &&
+	    priv->data->mmsys_id == MMSYS_MT6895 &&
+	    drm_crtc_index(crtc) == 0 &&
+	    mtk_crtc->res_switch == RES_SWITCH_ON_DDIC &&
+	    mtk_crtc_is_frame_trigger_mode(crtc) &&
+	    old_mode->hdisplay == 1080 &&
+	    old_mode->vdisplay == 2400 &&
+	    old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX] != 0 &&
+	    new_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX] == 0 &&
+	    new_mtk_state->prop_val[CRTC_PROP_LYE_IDX] == 0 &&
+	    !new_state->connectors_changed) {
+		int cached_mode_idx = READ_ONCE(mtk_crtc->mode_idx);
+		bool is_blank = !!(new_mtk_state->prop_val[CRTC_PROP_USER_SCEN] &
+				   USER_SCEN_BLANK);
+		bool same_blob = (new_state->mode_blob == old_state->mode_blob);
+
+		if (is_blank ||
+		    (same_blob &&
+		     cached_mode_idx ==
+		     (int)old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX])) {
+			DDPMSG("[RUBENS-RES] keep FHD+ mode %llu on blank (scen=0x%llx blob=%d cached=%d)\n",
+			       old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX],
+			       new_mtk_state->prop_val[CRTC_PROP_USER_SCEN],
+			       same_blob, cached_mode_idx);
+			new_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX] =
+				old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX];
+		} else {
+			DDPMSG("[RUBENS-RES] pass FHD+->0 (scen=0x%llx blob=%d cached=%d)\n",
+			       new_mtk_state->prop_val[CRTC_PROP_USER_SCEN],
+			       same_blob, cached_mode_idx);
+		}
+	}
+
 	if ((old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX] ==
 		new_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX]) &&
 		(new_mode->hdisplay == old_mode->hdisplay) &&
