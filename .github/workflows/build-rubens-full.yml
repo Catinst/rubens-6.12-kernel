@@ -189,6 +189,11 @@ jobs:
           OUT="$PWD/out/gki-device" JOBS="$JOBS" \
             bash kernel/xaga/scripts/build-vendor-one.sh drivers/misc/mediatek/elliptic \
             CONFIG_PRODUCT_RUBENS_ELLIPTIC=y || true
+          # MediaTek SoC info (/sys/devices/soc0 for DevCheck vendor/model)
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" \
+            bash kernel/xaga/scripts/build-vendor-one.sh drivers/soc/mediatek \
+            CONFIG_MTK_SOCINFO=m
+          test -s kernel/kernel_device_modules-6.12/drivers/soc/mediatek/mtk-socinfo.ko
 
       - name: Build MT6895 external modules (GPU Mali r54, connectivity Wi-Fi/BT, NFC)
         run: |
@@ -197,6 +202,41 @@ jobs:
           if [ -x kernel/xaga/scripts/build-gpu.sh ]; then
             OUT="$PWD/out/gki-device" JOBS=$(nproc) bash kernel/xaga/scripts/build-gpu.sh || true
           fi
+          # Phase B: Redmi K50 quad-camera sensors, EEPROMs, MT6895 ISP7.1, and V4L2 vcodec
+          JOBS=$(nproc)
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2 \
+            CONFIG_MTK_V4L2_IMGSENSOR=m \
+            'CONFIG_CUSTOM_KERNEL_IMGSENSOR="rubensimx582_mipi_raw rubenss5k4h7_mipi_raw rubensgc02m1_mipi_raw rubensimx596_mipi_raw"'
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2
+          OUT="$PWD/out/gki-device" JOBS="$JOBS" KBUILD_MODPOST_WARN=1 \
+            bash kernel/xaga/scripts/build-vendor-one.sh \
+            ../../vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera \
+            CONFIG_VIDEO_MTK_CAM_ISP_MT6895=m
+          test -s vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2/imgsensor.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2/custom/camera_eeprom_v4l2.ko
+          test -s vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-isp.ko
+          (
+            source "$PWD/kernel/xaga/scripts/toolchain.sh"
+            export PATH="${CLANG:-/usr}/bin:$PATH"
+            DM="$PWD/kernel/kernel_device_modules-6.12"
+            OUT="$PWD/out/gki-device"
+            K="$PWD/kernel-6.12"
+            SYMS=$(mktemp "$OUT/vcodec-exports.XXXXXX")
+            trap 'rm -f "$SYMS"' EXIT
+            python3 kernel/xaga/scripts/vendor-symbols.py "$DM" "$OUT" \
+              ../../vendor/mediatek/kernel_modules/mtk-vcodec-mt6895 dummy > "$SYMS"
+            make -C "$K" O="$OUT" M="$PWD/vendor/mediatek/kernel_modules/mtk-vcodec-mt6895" \
+              LLVM=1 LLVM_IAS=1 ARCH=arm64 \
+              DEVICE_MODULES_PATH="$DM" KCFLAGS="-I$DM/include" \
+              KBUILD_EXTRA_SYMBOLS="$SYMS" -j"$JOBS" modules
+          )
+          test -s vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-common.ko
+          test -s vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-dec-v2.ko
+          test -s vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-enc-v2.ko
           echo "=== External .ko count in vendor/ + gpu-support ==="
           find vendor out/gki-device/gpu-support -name "*.ko" 2>/dev/null | wc -l
 
@@ -216,6 +256,18 @@ jobs:
             kernel/kernel_device_modules-6.12 \
             vendor \
             -name "*.ko" 2>/dev/null | sort)
+          # Explicitly ensure rubens Phase B authoritative .ko override any 6.12 duplicates
+          for auth_ko in \
+            vendor/mediatek/kernel_modules/mtkcam/camsys/mt6895-camera/mtk-cam-isp.ko \
+            vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-v4l2/imgsensor.ko \
+            vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2/custom/camera_eeprom_v4l2.ko \
+            vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-common.ko \
+            vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-dec-v2.ko \
+            vendor/mediatek/kernel_modules/mtk-vcodec-mt6895/mtk-vcodec-enc-v2.ko; do
+            if [ -f "$auth_ko" ]; then
+              /usr/lib/llvm-22/bin/llvm-strip --strip-debug "$auth_ko" -o "$POOL/$(basename "$auth_ko")"
+            fi
+          done
 
           cp -f out/gki-device/arch/arm64/boot/Image "$OUT/Image"
           cp -f out/gki-device/Module.symvers "$OUT/Module.symvers"

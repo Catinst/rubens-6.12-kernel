@@ -3143,7 +3143,7 @@ static void mtk_dsi_ps_control_vact(struct mtk_dsi *dsi)
 	writel(val, dsi->regs + DSI_PSCTRL(dsi->driver_data));
 
 	writel(size, dsi->regs + DSI_SIZE_CON(dsi->driver_data));
-	pr_info("[RUBENS-DSI] ps_control: w=%u h=%u txrx=0x%x psctrl=0x%x vact=0x%x size_con=0x%x\n",
+	DDPDBG("[RUBENS-DSI] ps_control: w=%u h=%u txrx=0x%x psctrl=0x%x vact=0x%x size_con=0x%x\n",
 		width, height,
 		readl(dsi->regs + DSI_TXRX_CTRL(dsi->driver_data)),
 		readl(dsi->regs + DSI_PSCTRL(dsi->driver_data)),

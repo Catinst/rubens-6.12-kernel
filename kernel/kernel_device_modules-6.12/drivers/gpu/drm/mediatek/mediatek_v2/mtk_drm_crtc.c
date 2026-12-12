@@ -9281,14 +9281,14 @@ void mtk_drm_crtc_mode_check(struct drm_crtc *crtc,
 		    (same_blob &&
 		     cached_mode_idx ==
 		     (int)old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX])) {
-			DDPMSG("[RUBENS-RES] keep FHD+ mode %llu on blank (scen=0x%llx blob=%d cached=%d)\n",
+			DDPINFO("[RUBENS-RES] keep FHD+ mode %llu on blank (scen=0x%llx blob=%d cached=%d)\n",
 			       old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX],
 			       new_mtk_state->prop_val[CRTC_PROP_USER_SCEN],
 			       same_blob, cached_mode_idx);
 			new_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX] =
 				old_mtk_state->prop_val[CRTC_PROP_DISP_MODE_IDX];
 		} else {
-			DDPMSG("[RUBENS-RES] pass FHD+->0 (scen=0x%llx blob=%d cached=%d)\n",
+			DDPINFO("[RUBENS-RES] pass FHD+->0 (scen=0x%llx blob=%d cached=%d)\n",
 			       new_mtk_state->prop_val[CRTC_PROP_USER_SCEN],
 			       same_blob, cached_mode_idx);
 		}
