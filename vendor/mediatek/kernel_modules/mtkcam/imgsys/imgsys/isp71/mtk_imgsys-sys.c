@@ -1970,6 +1970,7 @@ unsigned int mode = imgsys_streaming;
 	}
 
 	swfrm_info->req_sbuf_goft = swbuf_data->offset;
+	swfrm_info->req_sbuf_kva = gce_virt + (swbuf_data->offset);
 
 #if MTK_CM4_SUPPORT == 0
 
@@ -2556,6 +2557,9 @@ out:
 	return ret;
 }
 
+extern int mtk_ispdvfs_regulator_enable(struct regulator *reg);
+extern int mtk_ispdvfs_regulator_disable(struct regulator *reg);
+
 static void module_uninit(struct kref *kref)
 {
 	struct mtk_imgsys_dev *imgsys_dev;
@@ -2575,10 +2579,10 @@ static void module_uninit(struct kref *kref)
 			"%s: [ERROR] reg is null or disabled\n", __func__);
 	}
 	else {
-		ret = regulator_disable(dvfs_info->reg);
+		ret = mtk_ispdvfs_regulator_disable(dvfs_info->reg);
 		if (ret)
 			dev_info(imgsys_dev->dev,
-				"%s: regulater_enable failed\n", __func__);
+				"%s: mtk_ispdvfs_regulator_disable failed (%d)\n", __func__, ret);
 	}
 
 	mtk_imgsys_power_ctrl_ccu(imgsys_dev, 0);
@@ -2634,9 +2638,9 @@ static int mtk_imgsys_worker_power_on(void *data)
 			"%s: [ERROR] reg is err or null\n", __func__);
 	}
 	else {
-		ret = regulator_enable(dvfs_info->reg);
+		ret = mtk_ispdvfs_regulator_enable(dvfs_info->reg);
 		if (ret)
-			dev_info(imgsys_dev->dev, "%s: failed (%d)", __func__, ret);
+			dev_info(imgsys_dev->dev, "%s: mtk_ispdvfs_regulator_enable failed (%d)\n", __func__, ret);
 	}
 	pm_runtime_get_sync(imgsys_dev->dev);
 	/*set default value for hw module*/

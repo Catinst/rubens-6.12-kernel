@@ -187,14 +187,13 @@ static int g_cmd_sensor_ebd_info_by_scenario(struct adaptor_ctx *ctx, void *arg)
 	if (!ret) {
 		for (i = 0; i < fd_tmp.num_entries; ++i) {
 			entry = &fd_tmp.entry[i].bus.csi2;
-			if (entry->user_data_desc == VC_GENERAL_EMBEDDED &&
-			    entry->ebd_parsing_type != MTK_EBD_PARSING_TYPE_MIPI_RAW_NA) {
+			if (entry->user_data_desc == VC_GENERAL_EMBEDDED) {
 
 				p_info->exp_hsize = entry->hsize;
 				p_info->exp_vsize = entry->vsize;
 				p_info->dt_remap_to_type = entry->dt_remap_to_type;
 				p_info->data_type = entry->data_type;
-				p_info->ebd_parsing_type = entry->ebd_parsing_type;
+				p_info->ebd_parsing_type = MTK_EBD_PARSING_TYPE_MIPI_RAW_NA;
 
 				adaptor_logd(ctx,
 					"[%s] scenario %u desc %u/%u/%u/0x%x/%u\n",

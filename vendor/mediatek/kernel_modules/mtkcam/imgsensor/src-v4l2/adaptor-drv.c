@@ -228,13 +228,9 @@ static u32 get_active_line_num(struct adaptor_ctx *ctx, u32 scenario_id)
 	ret = subdrv_call(ctx, get_frame_desc, scenario_id, &fd_tmp);
 	if (!ret) {
 		for (j = 0; j < fd_tmp.num_entries; j++) {
-			if (fd_tmp.entry[j].bus.csi2.is_active_line &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_STAGGER_ME) &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_STAGGER_SE) &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_PDAF_STATS_ME_PIX_1) &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_PDAF_STATS_ME_PIX_2) &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_PDAF_STATS_SE_PIX_1) &&
-			    (fd_tmp.entry[j].bus.csi2.user_data_desc != VC_PDAF_STATS_SE_PIX_2)) {
+			if ((fd_tmp.entry[j].bus.csi2.user_data_desc == VC_RAW_DATA ||
+			     fd_tmp.entry[j].bus.csi2.user_data_desc == VC_STAGGER_NE) &&
+			    fd_tmp.entry[j].bus.csi2.enable) {
 				result += fd_tmp.entry[j].bus.csi2.vsize;
 			}
 		}

@@ -344,6 +344,8 @@ static inline int retrieve_index(struct i2c_client *client,
 {
 	const char *node_name = client->dev.of_node->name;
 	const size_t prefix_len = strlen(DEV_NODE_NAME_PREFIX);
+	static const char legacy_prefix[] = "camera_eeprom";
+	const size_t legacy_len = sizeof(legacy_prefix) - 1;
 
 	if (strncmp(node_name, DEV_NODE_NAME_PREFIX, prefix_len) == 0 &&
 	    kstrtouint(node_name + prefix_len, 10, index) == 0) {
@@ -351,7 +353,13 @@ static inline int retrieve_index(struct i2c_client *client,
 		return 0;
 	}
 
-	pr_err("invalid node name format\n");
+	if (strncmp(node_name, legacy_prefix, legacy_len) == 0 &&
+	    kstrtouint(node_name + legacy_len, 10, index) == 0) {
+		must_log("index = %u (legacy)\n", *index);
+		return 0;
+	}
+
+	pr_err("invalid node name format: %s\n", node_name);
 	*index = 0;
 	return -EINVAL;
 }

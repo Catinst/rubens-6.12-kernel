@@ -5902,8 +5902,6 @@ static int mtk_cam_runtime_resume(struct device *dev)
 
 	int ret;
 
-	dev_dbg(dev, "- %s\n", __func__);
-
 	if (dvfs_info->reg_vmm) {
 		ret = mtk_ispdvfs_regulator_enable(dvfs_info->reg_vmm);
 		if (ret)
@@ -5961,7 +5959,6 @@ struct mtk_cam_ctx *mtk_cam_start_ctx(struct mtk_cam_device *cam,
 	if (is_first_ctx) {
 		cam->running_job_count = 0;
 
-		dev_info(cam->dev, "%s: power on camsys\n", __func__);
 		pm_runtime_get_sync(cam->dev);
 
 		/* power on the remote proc device */
@@ -6167,9 +6164,10 @@ void mtk_cam_stop_ctx(struct mtk_cam_ctx *ctx, struct media_entity *entity)
 
 		v4l2_device_for_each_subdev(sd, &cam->v4l2_dev) {
 			if (sd->entity.function == MEDIA_ENT_F_VID_IF_BRIDGE) {
-				int ret;
+				int ret = 0;
 
-				ret = v4l2_subdev_call(sd, video, s_stream, 0);
+				if (sd->s_stream_enabled)
+					ret = v4l2_subdev_call(sd, video, s_stream, 0);
 				if (ret)
 					dev_info(cam->dev,
 						 "failed to streamoff %s:%d\n",
@@ -6682,14 +6680,15 @@ fail_streaming_off:
 	cam->streaming_ctx &= ~(1 << ctx->stream_id);
 	spin_unlock(&ctx->streaming_lock);
 	/* reset dvfs/qos */
-	if (!mtk_cam_is_m2m(ctx))
+	if (!mtk_cam_is_m2m(ctx) && ctx->seninf && ctx->seninf->s_stream_enabled)
 		v4l2_subdev_call(ctx->seninf, video, s_stream, 0);
 fail_img_buf_release:
 	if (ctx->img_buf_pool.working_img_buf_size > 0)
 		mtk_cam_img_working_buf_pool_release(ctx);
 fail_pipe_off:
 	for (i = 0; i < MAX_PIPES_PER_STREAM && ctx->pipe_subdevs[i]; i++)
-		v4l2_subdev_call(ctx->pipe_subdevs[i], video, s_stream, 0);
+		if (ctx->pipe_subdevs[i]->s_stream_enabled)
+			v4l2_subdev_call(ctx->pipe_subdevs[i], video, s_stream, 0);
 
 	return ret;
 }
@@ -6774,7 +6773,7 @@ int mtk_cam_ctx_stream_off(struct mtk_cam_ctx *ctx)
 		ctx->synced = 0;
 	}
 
-	if (!mtk_cam_feature_is_m2m(feature)) {
+	if (!mtk_cam_feature_is_m2m(feature) && ctx->seninf && ctx->seninf->s_stream_enabled) {
 		ret = v4l2_subdev_call(ctx->seninf, video, s_stream, 0);
 		if (ret) {
 			dev_info(cam->dev, "failed to stream off %s:%d\n",
@@ -6872,6 +6871,8 @@ int mtk_cam_ctx_stream_off(struct mtk_cam_ctx *ctx)
 	}
 
 	for (i = 0; i < MAX_PIPES_PER_STREAM && ctx->pipe_subdevs[i]; i++) {
+		if (!ctx->pipe_subdevs[i]->s_stream_enabled)
+			continue;
 		ret = v4l2_subdev_call(ctx->pipe_subdevs[i], video,
 				       s_stream, 0);
 		if (ret) {

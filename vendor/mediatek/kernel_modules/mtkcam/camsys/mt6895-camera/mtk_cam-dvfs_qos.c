@@ -1093,6 +1093,12 @@ void mtk_cam_qos_init(struct mtk_cam_device *cam)
 		raw_mmqos = raw_qos + engine_id;
 		engineraw_dev = cam->raw.devs[engine_id];
 		engineyuv_dev = cam->raw.yuvs[engine_id];
+		if (!engineraw_dev || !engineyuv_dev) {
+			dev_warn(cam->dev, "[%s] skip missing raw/yuv engine_id=%d (%p/%p)\n",
+				 __func__, engine_id, engineraw_dev, engineyuv_dev);
+			i += raw_qos_port_num;
+			continue;
+		}
 		for (port_id = 0; port_id < raw_qos_port_num; port_id++) {
 			if (port_id < yuvo_r1) {
 				raw_dev = dev_get_drvdata(engineraw_dev);
@@ -1113,6 +1119,12 @@ void mtk_cam_qos_init(struct mtk_cam_device *cam)
 	for (engine_id = CAMSV_START; engine_id < CAMSV_END; engine_id++) {
 		sv_mmqos = sv_qos + engine_id;
 		enginesv_dev = cam->sv.devs[engine_id];
+		if (!enginesv_dev) {
+			dev_warn(cam->dev, "[%s] skip missing sv engine_id=%d\n",
+				 __func__, engine_id);
+			i += sv_qos_port_num;
+			continue;
+		}
 		for (port_id = 0; port_id < sv_qos_port_num; port_id++) {
 			sv_dev = dev_get_drvdata(enginesv_dev);
 			dvfs_info->sv_qos_req[i] =
@@ -1126,6 +1138,12 @@ void mtk_cam_qos_init(struct mtk_cam_device *cam)
 	for (engine_id = MRAW_START; engine_id < MRAW_END; engine_id++) {
 		mraw_mmqos = mraw_qos + engine_id;
 		enginemraw_dev = cam->mraw.devs[engine_id];
+		if (!enginemraw_dev) {
+			dev_warn(cam->dev, "[%s] skip missing mraw engine_id=%d\n",
+				 __func__, engine_id);
+			i += mraw_qos_port_num;
+			continue;
+		}
 		for (port_id = 0; port_id < mraw_qos_port_num; port_id++) {
 			mraw_dev = dev_get_drvdata(enginemraw_dev);
 			dvfs_info->mraw_qos_req[i] =

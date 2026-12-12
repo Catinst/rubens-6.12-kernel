@@ -138,12 +138,12 @@ static void dump_perframe_info(struct adaptor_ctx *ctx, struct mtk_hdr_ae *ae_ct
 	mutex_unlock(&ctx->ebd_lock);
 
 	adaptor_logi(ctx,
-		"X! [inf:%d] idx:%d, req_no:%u, sub_sof_no:%u, req_id:%d, [LLLE->SSSE] 64bit s(%llu/%llu/%llu/%llu/%llu) g(%d/%d/%d/%d/%d), w(%llu/%llu/%llu/%llu/%llu,%d/%d/%d/%d/%d) sub_tag:%u, ctx:(fl:(%u,lut:%u/%u/%u)/RG:(%u,%u/%u/%u/%u/%u), min_fl:%u, flick_en:%u, fsync(%d):(%u,%u/%u/%u/%u/%u), mode:(line_time:%u, margin:%u, scen:%u; STG:(rout_l:%u, r_margin:%u, ext_fl:%u)), fast_mode:%u), sys_ts:(%llu->%llu/%llu(+%u)/%llu(+%u))%s\n",
+		"X! [inf:%d] idx:%d, req_no:%u, sub_sof_no:%u, req_id:%d, [LLLE->SSSE] 32bit s(%u/%u/%u/%u/%u) g(%d/%d/%d/%d/%d), sub_tag:%u, ctx:(fl:(%u,lut:%u/%u/%u)/RG:(%u,%u/%u/%u/%u/%u), min_fl:%u, flick_en:%u, fsync(%d):(%u,%u/%u/%u/%u/%u), mode:(line_time:%u, margin:%u, scen:%u; STG:(rout_l:%u, r_margin:%u, ext_fl:%u)), fast_mode:%u), sys_ts:(%llu->%llu/%llu(+%u)/%llu(+%u))%s\n",
 		ctx->seninf_idx,
 		ctx->idx,
 		ctx->sof_cnt,
 		ctx->subctx.sof_no,
-		ae_ctrl->req_id,
+		ctx->req_id,
 		ae_ctrl->exposure.le_exposure,
 		ae_ctrl->exposure.me_exposure,
 		ae_ctrl->exposure.se_exposure,
@@ -154,16 +154,6 @@ static void dump_perframe_info(struct adaptor_ctx *ctx, struct mtk_hdr_ae *ae_ct
 		ae_ctrl->gain.se_gain,
 		ae_ctrl->gain.sse_gain,
 		ae_ctrl->gain.ssse_gain,
-		ae_ctrl->w_exposure.le_exposure,
-		ae_ctrl->w_exposure.me_exposure,
-		ae_ctrl->w_exposure.se_exposure,
-		ae_ctrl->w_exposure.sse_exposure,
-		ae_ctrl->w_exposure.ssse_exposure,
-		ae_ctrl->w_gain.le_gain,
-		ae_ctrl->w_gain.me_gain,
-		ae_ctrl->w_gain.se_gain,
-		ae_ctrl->w_gain.sse_gain,
-		ae_ctrl->w_gain.ssse_gain,
 		ae_ctrl->subsample_tags,
 		ctx->subctx.frame_length,
 		ctx->subctx.frame_length_in_lut[0],
@@ -205,19 +195,20 @@ static void dump_perframe_info(struct adaptor_ctx *ctx, struct mtk_hdr_ae *ae_ct
 static int set_hdr_exposure_tri(struct adaptor_ctx *ctx, struct mtk_hdr_exposure *info)
 {
 	union feature_para para;
+	u64 exp_arr[3] = { info->le_exposure, info->me_exposure, info->se_exposure };
 	u32 len = 0;
 
 	para.u64[0] = info->le_exposure;
 	para.u64[1] = info->me_exposure;
 	para.u64[2] = info->se_exposure;
 
-	if (!chk_if_need_to_use_s_multi_exp_fl_by_fsync_mgr(ctx, info->arr, 3)) {
+	if (!chk_if_need_to_use_s_multi_exp_fl_by_fsync_mgr(ctx, exp_arr, 3)) {
 		/* NOT enable frame-sync || using HW sync solution */
 		subdrv_call(ctx, feature_control,
 			SENSOR_FEATURE_SET_HDR_TRI_SHUTTER,
 			para.u8, &len);
 	}
-	notify_fsync_mgr_set_shutter(ctx, info->arr, 3);
+	notify_fsync_mgr_set_shutter(ctx, exp_arr, 3);
 
 	return 0;
 }
@@ -292,18 +283,19 @@ static int set_hdr_gain_tri(struct adaptor_ctx *ctx, struct mtk_hdr_gain *info)
 static int set_hdr_exposure_dual(struct adaptor_ctx *ctx, struct mtk_hdr_exposure *info)
 {
 	union feature_para para;
+	u64 exp_arr[2] = { info->le_exposure, info->me_exposure };
 	u32 len = 0;
 
 	para.u64[0] = info->le_exposure;
 	para.u64[1] = info->me_exposure; // temporailly workaround, 2 exp should be NE/SE
 
-	if (!chk_if_need_to_use_s_multi_exp_fl_by_fsync_mgr(ctx, info->arr, 2)) {
+	if (!chk_if_need_to_use_s_multi_exp_fl_by_fsync_mgr(ctx, exp_arr, 2)) {
 		/* NOT enable frame-sync || using HW sync solution */
 		subdrv_call(ctx, feature_control,
 			SENSOR_FEATURE_SET_HDR_SHUTTER,
 			para.u8, &len);
 	}
-	notify_fsync_mgr_set_shutter(ctx, info->arr, 2);
+	notify_fsync_mgr_set_shutter(ctx, exp_arr, 2);
 
 	return 0;
 }
@@ -404,8 +396,8 @@ static int do_set_dcg_ae_ctrl(struct adaptor_ctx *ctx,
 
 	setup_ae_ctrl_dbg_info(ctx);
 
-	/* update ctx req id */
-	ctx->req_id = ae_ctrl->req_id;
+	/* 5.10 mtk_hdr_ae has no req_id field */
+	ctx->req_id = 0;
 
 	ctx->subctx.ae_ctrl_gph_en = 1;
 	while (exp_count < IMGSENSOR_STAGGER_EXPOSURE_CNT &&
@@ -579,8 +571,8 @@ static int do_set_ae_ctrl(struct adaptor_ctx *ctx,
 
 	setup_ae_ctrl_dbg_info(ctx);
 
-	/* update ctx req id */
-	ctx->req_id = ae_ctrl->req_id;
+	/* 5.10 mtk_hdr_ae has no req_id field */
+	ctx->req_id = 0;
 
 	ctx->subctx.ae_ctrl_gph_en = 1;
 	while (exp_count < IMGSENSOR_STAGGER_EXPOSURE_CNT &&
@@ -1252,17 +1244,6 @@ static int ext_ctrl(struct adaptor_ctx *ctx, struct v4l2_ctrl *ctrl, struct sens
 			csi_param->legacy_phy = mode->csi_param.legacy_phy;
 			csi_param->not_fixed_trail_settle =
 				mode->csi_param.not_fixed_trail_settle;
-			csi_param->dphy_csi2_resync_dmy_cycle =
-				mode->csi_param.dphy_csi2_resync_dmy_cycle;
-			if (!mode->csi_param.not_fixed_dphy_settle)
-				csi_param->not_fixed_dphy_settle = 0;
-			else
-				csi_param->not_fixed_dphy_settle =
-					mode->csi_param.not_fixed_dphy_settle;
-			csi_param->dphy_init_deskew_support =
-					mode->csi_param.dphy_init_deskew_support;
-			csi_param->cphy_lrte_support =
-					mode->csi_param.cphy_lrte_support;
 		} else
 			adaptor_logi(ctx,
 				"X! [V4L2_CID_MTK_CSI_PARAM], csi_param = NULL\n");
@@ -1345,15 +1326,12 @@ static int imgsensor_try_ctrl(struct v4l2_ctrl *ctrl)
 
 			info->pixelrate = mode->mipi_pixel_rate;
 			info->cust_pixelrate = mode->cust_pixel_rate;
-			info->grab_h = mode->height;
-			info->grab_w = mode->width;
 		}
 
 		adaptor_logd(ctx,
-			"X! [scenario %d]:fps: %d vb: %d hb: %d pixelrate: %d cust_pixel_rate: %d, w %d, h %d\n",
+			"X! [scenario %d]:fps: %d vb: %d hb: %d pixelrate: %d cust_pixel_rate: %d\n",
 			info->scenario_id, info->fps, info->vblank,
-			info->hblank, info->pixelrate, info->cust_pixelrate,
-			info->grab_w, info->grab_h);
+			info->hblank, info->pixelrate, info->cust_pixelrate);
 	}
 		break;
 	default:
@@ -1447,8 +1425,8 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 	case V4L2_CID_MTK_STAGGER_AE_CTRL:
 		{
 			struct mtk_hdr_ae *ae_ctrl = ctrl->p_new.p;
-			ADAPTOR_SYSTRACE_BEGIN("SensorWorker::s_ae_ctrl %d %d %d %d %d %d",
-				ae_ctrl->req_id,
+			ADAPTOR_SYSTRACE_BEGIN("SensorWorker::s_ae_ctrl %d %u %u %u %u %llu",
+				ctx->req_id,
 				ae_ctrl->exposure.le_exposure,
 				ae_ctrl->exposure.me_exposure,
 				ae_ctrl->gain.le_gain,
@@ -1711,25 +1689,26 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 			/* first, notify fsync cancel FL restore proc if needed */
 			notify_fsync_mgr_clear_fl_restore_info_if_needed(ctx);
 
-			/* update ctx req id */
-			ctx->req_id = info->ae_ctrl[0].req_id;
-
-			/* copy original input data for fsync using */
-			memcpy(fsync_exp, &info->ae_ctrl[0].exposure.arr, sizeof(fsync_exp));
+			/* 5.10 mtk_hdr_ae has no req_id; widen u32 exposure[] to u64 fsync_exp[] */
+			ctx->req_id = 0;
+			{
+				unsigned int k;
+				for (k = 0; k < IMGSENSOR_STAGGER_EXPOSURE_CNT; k++)
+					fsync_exp[k] = info->ae_ctrl[0].exposure.arr[k];
+			}
 
 			para.u64[0] = info->target_scenario_id;
 			para.u64[1] = (uintptr_t)&info->ae_ctrl[0];
 			para.u64[2] = (uintptr_t)&info->ae_ctrl[1];
 
 			adaptor_logi(ctx,
-				"E! [inf:%d] idx:%d, req_no:%u, sub_sof_no:%u, seamless scen(%u => %u), [0](req_id:%d s(%llu/%llu/%llu/%llu/%llu) g(%u/%u/%u/%u/%u)), [1](req_id:%d s(%llu/%llu/%llu/%llu/%llu) g(%u/%u/%u/%u/%u)), sys_ts:(%llu/%llu|%llu)\n",
+				"E! [inf:%d] idx:%d, req_no:%u, sub_sof_no:%u, seamless scen(%u => %u), [0](s(%u/%u/%u/%u/%u) g(%u/%u/%u/%u/%u)), [1](s(%u/%u/%u/%u/%u) g(%u/%u/%u/%u/%u)), sys_ts:(%llu/%llu|%llu)\n",
 				ctx->seninf_idx,
 				ctx->idx,
 				ctx->sof_cnt,
 				ctx->subctx.sof_no,
 				orig_scen_id,
 				info->target_scenario_id,
-				info->ae_ctrl[0].req_id,
 				info->ae_ctrl[0].exposure.arr[0],
 				info->ae_ctrl[0].exposure.arr[1],
 				info->ae_ctrl[0].exposure.arr[2],
@@ -1740,7 +1719,6 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 				info->ae_ctrl[0].gain.arr[2],
 				info->ae_ctrl[0].gain.arr[3],
 				info->ae_ctrl[0].gain.arr[4],
-				info->ae_ctrl[1].req_id,
 				info->ae_ctrl[1].exposure.arr[0],
 				info->ae_ctrl[1].exposure.arr[1],
 				info->ae_ctrl[1].exposure.arr[2],

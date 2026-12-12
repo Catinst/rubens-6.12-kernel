@@ -123,6 +123,8 @@ struct seninf_core {
 	/* flags for continuous detection */
 	unsigned int err_detect_init_flag;
 	unsigned int err_detect_termination_flag;
+	int irq;
+	bool irq_enabled;
 
 };
 

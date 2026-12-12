@@ -580,7 +580,7 @@ int mtk_ccu_rproc_get_inforeg(struct platform_device *pdev,
 	if (ccu->compact_ipc)
 		*data = read_ccu_info_regd(ccu, MTK_CCU_SPARE_REG00 + regno);
 	else
-		*data = readl(ccu->ccu_base + MTK_CCU_SPARE_REG00 + regno);
+		*data = readl(ccu->ccu_spare_base + MTK_CCU_SPARE_REG00 + regno);
 
 	spin_unlock(&ccu->ccu_poweron_lock);
 

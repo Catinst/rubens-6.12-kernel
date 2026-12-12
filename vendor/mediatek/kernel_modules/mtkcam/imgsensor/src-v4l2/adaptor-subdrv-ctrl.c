@@ -2969,38 +2969,8 @@ int common_get_info(struct subdrv_ctx *ctx,
 	sensor_info->MIPIsensorType = ctx->s_ctx.mipi_sensor_type;
 	sensor_info->SensorOutputDataFormat =
 		ctx->s_ctx.mode[scenario_id].sensor_output_dataformat;
-	for (i = 0; i < ctx->s_ctx.sensor_mode_num; i++) {
-		sensor_info->sensorFormatCellType[i] = ctx->s_ctx.mode[i].sensor_output_dataformat_cell_type;
+	for (i = 0; i < ctx->s_ctx.sensor_mode_num && i < SENSOR_SCENARIO_ID_MAX; i++) {
 		sensor_info->DelayFrame[i] = ctx->s_ctx.mode[i].delay_frame;
-		sensor_info->ModeInfo[i].SensorDpcEnabled = ctx->s_ctx.mode[i].dpc_enabled;
-		sensor_info->ModeInfo[i].SensorPdcEnabled = ctx->s_ctx.mode[i].pdc_enabled;
-		if (ctx->s_ctx.mode[i].saturation_info) {
-			sensor_info->gain_ratio[i] =
-				ctx->s_ctx.mode[i].saturation_info->gain_ratio;
-			sensor_info->OB_pedestals[i] =
-				ctx->s_ctx.mode[i].saturation_info->OB_pedestal;
-			sensor_info->saturation_level[i] =
-				ctx->s_ctx.mode[i].saturation_info->saturation_level;
-		} else {
-			sensor_info->gain_ratio[i] = 1000;
-			sensor_info->OB_pedestals[i] = ctx->s_ctx.ob_pedestal;
-			sensor_info->saturation_level[i] = 1023;
-		}
-		sensor_info->Mode_AE_Ctrl_Support[i] = ctx->s_ctx.mode[i].ae_ctrl_support;
-		sensor_info->hdr_cap[i] = ctx->s_ctx.mode[i].hdr_mode;
-		sensor_info->raw_cnt[i] = ctx->s_ctx.mode[i].raw_cnt ?
-			ctx->s_ctx.mode[i].raw_cnt : 1;
-		sensor_info->exp_cnt[i] = ctx->s_ctx.mode[i].exp_cnt ?
-			ctx->s_ctx.mode[i].exp_cnt : 1;
-		sensor_info->max_framelength[i] = ctx->s_ctx.frame_length_max;
-		switch (ctx->s_ctx.frame_time_delay_frame) {
-		case 3:
-			sensor_info->max_framelength[i] /= ctx->s_ctx.reg_addr_exposure_lshift ? 2 : 1;
-			break;
-		default:
-			break;
-		}
-		sensor_info->fine_integ_line[i] = ctx->s_ctx.mode[i].fine_integ_line;
 	}
 	sensor_info->SensorDrivingCurrent = ctx->s_ctx.isp_driving_current;
 	sensor_info->IHDR_Support = 0;
@@ -3009,7 +2979,6 @@ int common_get_info(struct subdrv_ctx *ctx,
 	sensor_info->SensorModeNum = ctx->s_ctx.sensor_mode_num;
 	sensor_info->PDAF_Support = ctx->s_ctx.pdaf_type;
 	sensor_info->HDR_Support = ctx->s_ctx.hdr_type;
-	sensor_info->RGBW_Support = ctx->s_ctx.rgbw_support;
 	sensor_info->SensorMIPILaneNumber = ctx->s_ctx.mipi_lane_num;
 	sensor_info->SensorClockFreq = ctx->s_ctx.mclk;
 	sensor_info->SensorClockRisingCount = 0;
@@ -3017,8 +2986,6 @@ int common_get_info(struct subdrv_ctx *ctx,
 	sensor_info->SensorHightSampling = 0;
 	sensor_info->SensorPacketECCOrder = 1;
 	sensor_info->FrameTimeDelayFrame = ctx->s_ctx.frame_time_delay_frame;
-	sensor_info->OB_pedestal = ctx->s_ctx.ob_pedestal;
-	sensor_info->Def_MirrorFlip = ctx->s_ctx.mirror;
 
 	return ERROR_NONE;
 }

@@ -18,10 +18,7 @@ enum {
 	PAD_SRC_RAW0,
 	PAD_SRC_RAW1,
 	PAD_SRC_RAW2,
-	PAD_SRC_RAW3,
 	PAD_SRC_RAW_W0,
-	PAD_SRC_RAW_W1,
-	PAD_SRC_RAW_W2,
 	PAD_SRC_RAW_EXT0,
 	PAD_SRC_PDAF0,
 	PAD_SRC_PDAF1,
@@ -33,11 +30,15 @@ enum {
 	PAD_SRC_HDR0,
 	PAD_SRC_HDR1,
 	PAD_SRC_HDR2,
-	PAD_SRC_FLICKER,
 	PAD_SRC_GENERAL0,
+	PAD_MAXCNT,
+	/* ISP8-only pad aliases kept after PAD_MAXCNT for source compat */
+	PAD_SRC_RAW3,
+	PAD_SRC_RAW_W1,
+	PAD_SRC_RAW_W2,
+	PAD_SRC_FLICKER,
 	PAD_SRC_META0,
 	PAD_SRC_META1,
-	PAD_MAXCNT,
 	PAD_ERR = 0xffff,
 };
 
@@ -79,7 +80,7 @@ struct mtk_awb_gain {
 };
 
 struct mtk_shutter_gain_sync {
-	__u64 shutter;
+	__u32 shutter;
 	__u32 gain;
 };
 
@@ -89,8 +90,8 @@ struct mtk_dual_gain {
 };
 
 struct mtk_ihdr_shutter_gain {
-	__u64 le_shutter;
-	__u64 se_shutter;
+	__u32 le_shutter;
+	__u32 se_shutter;
 	__u32 gain;
 };
 
@@ -101,12 +102,12 @@ struct mtk_pixel_mode {
 
 
 struct mtk_hdr_shutter {
-	__u64 le_shutter;
-	__u64 se_shutter;
+	__u32 le_shutter;
+	__u32 se_shutter;
 };
 
 struct mtk_shutter_frame_length {
-	__u64 shutter;
+	__u32 shutter;
 	__u32 frame_length;
 	__u32 auto_extend_en;
 };
@@ -118,7 +119,7 @@ struct mtk_fps_by_scenario {
 
 struct mtk_pclk_by_scenario {
 	__u32 scenario_id;
-	__u64 pclk;
+	__u32 pclk;
 };
 
 struct mtk_llp_fll_by_scenario {
@@ -212,14 +213,14 @@ struct mtk_hdr_atr {
 struct mtk_hdr_exposure {
 	union {
 		struct {
-			__u64 le_exposure;
-			__u64 me_exposure;
-			__u64 se_exposure;
-			__u64 sse_exposure;
-			__u64 ssse_exposure;
+			__u32 le_exposure;
+			__u32 me_exposure;
+			__u32 se_exposure;
+			__u32 sse_exposure;
+			__u32 ssse_exposure;
 		};
 
-		__u64 arr[IMGSENSOR_STAGGER_EXPOSURE_CNT];
+		__u32 arr[IMGSENSOR_STAGGER_EXPOSURE_CNT];
 	};
 
 };
@@ -242,19 +243,15 @@ struct mtk_hdr_gain {
 struct mtk_hdr_ae {
 	struct mtk_hdr_exposure exposure;
 	struct mtk_hdr_gain gain;
-	struct mtk_hdr_exposure w_exposure;
-	struct mtk_hdr_gain w_gain;
 	__u32 actions;
 	__u32 subsample_tags;
-	int req_id;
-	__u32 frame_id;
-#ifdef __XIAOMI_CAMERA__
-	__u32 extra_VB;
-#endif
 };
 
 struct mtk_seamless_switch_param {
 	struct mtk_hdr_ae ae_ctrl[2];
+#ifdef __XIAOMI_CAMERA__
+	struct mtk_awb_gain awb_gain;
+#endif
 	__u32 frame_length[2];
 	__u32 target_scenario_id;
 };
@@ -279,7 +276,6 @@ struct mtk_sensor_info {
 	__u32 orientation;
 	__u32 horizontalFov;
 	__u32 verticalFov;
-	__u32 dts_idx;
 };
 
 struct mtk_scenario_timing {
@@ -289,7 +285,7 @@ struct mtk_scenario_timing {
 	__u32 height;
 	__u32 mipi_pixel_rate;
 	__u32 max_framerate;
-	__u64 pclk;
+	__u32 pclk;
 	__u64 linetime_in_ns;
 };
 
@@ -377,13 +373,10 @@ struct mtk_sensor_value {
 struct mtk_sensor_static_param {
 	__u32 scenario_id;
 	__u32 fps;
-	__u32 fps_denominator;
 	__u32 vblank;
 	__u32 hblank;
 	__u32 pixelrate;
 	__u32 cust_pixelrate;
-	__u32 grab_w;
-	__u32 grab_h;
 };
 
 enum mtk_cam_seninf_tsrec_exp_id {
@@ -419,13 +412,6 @@ struct mtk_mbus_frame_desc_entry_csi2 {
 	u16 hsize;
 	u16 vsize;
 	u16 user_data_desc;
-	u8 is_sensor_hw_pre_latch_exp;
-	enum mtk_cam_seninf_tsrec_exp_id cust_assign_to_tsrec_exp_id;
-	u16 valid_bit;
-	u8 is_active_line;
-	u8 ebd_parsing_type; // for ebd parser query how to parse content
-	enum mtk_frame_desc_fs_seq fs_seq;
-	struct mtk_sensor_saturation_info *saturation_info;
 };
 
 struct mtk_mbus_frame_desc_entry {
@@ -437,7 +423,7 @@ struct mtk_mbus_frame_desc_entry {
 	} bus;
 };
 
-#define MTK_FRAME_DESC_ENTRY_MAX 16
+#define MTK_FRAME_DESC_ENTRY_MAX 8
 enum mtk_mbus_frame_desc_type {
 	MTK_MBUS_FRAME_DESC_TYPE_PLATFORM,
 	MTK_MBUS_FRAME_DESC_TYPE_PARALLEL,
@@ -482,28 +468,6 @@ struct mtk_csi_param {
 	__u32 cphy_settle;
 	__u8 legacy_phy;
 	__u8 not_fixed_trail_settle;
-	__u32 dphy_csi2_resync_dmy_cycle;
-	__u8 not_fixed_dphy_settle;
-	__u8 dphy_init_deskew_support;
-	__u8 dphy_periodic_deskew_support;
-	__u8 dphy_lrte_support;
-	__u8 cphy_lrte_support;
-	__u8 dphy_alp_support;
-	__u8 cphy_alp_support;
-	__u8 dphy_ulps_support;
-	__u8 cphy_ulps_support;
-	__u8 clk_lane_no_initial_flow;
-	__u8 initial_skew;
-#ifdef __XIAOMI_CAMERA__
-	__u8 eq_enable;
-	__u8 eq_bw;
-	__u8 eq_dg0_en;
-	__u8 eq_sr0;
-	__u8 eq_dg1_en;
-	__u8 eq_sr1;
-	__u8 cdr_delay_enable;
-	__u32 cdr_delay;
-#endif
 };
 
 struct mtk_sensor_saturation_info {
@@ -833,7 +797,7 @@ struct mtk_stagger_min_vb_by_scenario {
 	_IOR('M', BASE_VIDIOC_PRIVATE + 12, struct mtk_llp_fll)
 
 #define VIDIOC_MTK_G_PCLK \
-	_IOR('M', BASE_VIDIOC_PRIVATE + 13, unsigned long long)
+	_IOR('M', BASE_VIDIOC_PRIVATE + 13, unsigned int)
 
 #define VIDIOC_MTK_G_PDAF_DATA \
 	_IOWR('M', BASE_VIDIOC_PRIVATE + 14, struct mtk_pdaf_data)
@@ -1010,5 +974,12 @@ struct mtk_stagger_min_vb_by_scenario {
 
 #define VIDIOC_MTK_S_SENSOR_SENTEST_CTRL \
 	_IOWR('M', BASE_VIDIOC_PRIVATE + 113, struct mtk_adaptor_sentest_ctrl)
+
+#ifdef __XIAOMI_CAMERA__
+#define VIDIOC_XIAOMI_S_ENABLE_SEAMLESS_SWITCH \
+	_IOW('M', BASE_VIDIOC_PRIVATE + 300, __u32)
+#define VIDIOC_XIAOMI_S_LOCK_SETTING_WORK_QUEUE \
+	_IOW('M', BASE_VIDIOC_PRIVATE + 301, __u32)
+#endif
 
 #endif

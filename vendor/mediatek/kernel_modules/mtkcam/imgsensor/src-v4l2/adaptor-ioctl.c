@@ -198,7 +198,6 @@ static void frame_desc_to_vcinfo2(
 		vc->VC_SIZEH_PIXEL = entry->hsize;
 		vc->VC_SIZEV = entry->vsize;
 		vc->DT_REMAP_TO_TYPE = entry->dt_remap_to_type;
-		vc->valid_bit = entry->valid_bit;
 		if (vc->VC_DataType == 0x2b ||
 			vc->DT_REMAP_TO_TYPE == MTK_MBUS_FRAME_DESC_REMAP_TO_RAW10)
 			vc->VC_SIZEH_BYTE = vc->VC_SIZEH_PIXEL * 10 / 8;
@@ -1164,8 +1163,6 @@ static int g_sensor_info(struct adaptor_ctx *ctx, void *arg)
 			&info->orientation);
 	of_property_read_u32(ctx->dev->of_node, "h_fov", &info->horizontalFov);
 	of_property_read_u32(ctx->dev->of_node, "v_fov", &info->verticalFov);
-
-	info->dts_idx = ctx->dts_idx;
 
 	return 0;
 }

@@ -370,9 +370,12 @@ static int wl2868c_register_ldo(struct wl2868c_regulator *wl2868c_reg,
 	int rc, i, init_voltage;
 	char buff[MAX_REG_NAME];
 
-	/* try to find ldo pre-defined in the regulator table */
-	for (i = 0; i< WL2868C_MAX_LDO; i++) {
-		if (!strcmp(reg_data[i].name, name))
+	/* try to find ldo pre-defined in the regulator table (accept both wl2868c-l* and legacy fan53870-l*) */
+	for (i = 0; i < WL2868C_MAX_LDO; i++) {
+		char alt_name[MAX_REG_NAME];
+
+		scnprintf(alt_name, sizeof(alt_name), "fan53870-l%d", i + 1);
+		if (!strcmp(reg_data[i].name, name) || !strcmp(alt_name, name))
 			break;
 	}
 
@@ -588,7 +591,8 @@ static int wl2868c_parse_regulator(struct regmap *regmap, struct device *dev)
 			return rc;
 		}
 
-		if (!strcmp(reg_data[6].name, name)) {
+		if ((!strcmp(reg_data[6].name, name) || !strcmp("fan53870-l7", name)) &&
+		    of_find_property(child, "wl2868c-irq-gpio", NULL)) {
 			rc = wl2868c_register_interrupt(wl2868c_reg);
 			if (rc < 0) {
 				wl2868c_err("failed to register interrupt rc = %d\n", rc);

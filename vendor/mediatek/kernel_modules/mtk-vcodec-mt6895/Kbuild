@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-2.0
+# Out-of-tree MT6895 VCODEC V2 (5.10 VCP ABI) for ACK 6.12
+
+KO_CODE_PATH := $(if $(filter /%,$(src)),,$(srctree)/)$(src)
+
+ccflags-y += -I$(KO_CODE_PATH)
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/media/platform/mtk-vcu
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/media/platform/mtk-vcodec
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/slbc
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/iommu
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/iommu
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mtk-interconnect
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/vcp/rv
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/vcp/include
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/smi
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/dma-buf/heaps
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/thermal/mediatek
+ccflags-y += -DCONFIG_VIDEO_MEDIATEK_VCODEC_V2=1
+ccflags-y += -DCONFIG_MTK_TINYSYS_VCP_SUPPORT=1
+ccflags-y += -DCONFIG_MTK_IOMMU=1
+ccflags-y += -DCONFIG_MTK_IOMMU_V2=0
+ccflags-y += -Wno-error -Wno-unused-function -Wno-unused-variable -Wno-format
+ccflags-y += -include $(KO_CODE_PATH)/mtk_vcodec_612_compat.h
+
+obj-m += mtk-vcodec-common.o mtk-vcodec-dec-v2.o mtk-vcodec-enc-v2.o
+
+mtk-vcodec-common-y := \
+	mtk_vcodec_intr.o \
+	mtk_vcodec_util.o
+
+mtk-vcodec-dec-v2-y := \
+	mtk_vcodec_dec_drv.o \
+	vdec_drv_if.o \
+	mtk_vcodec_dec.o \
+	mtk_vcodec_dec_pm.o \
+	vdec/vdec_vcp_if.o \
+	v2/mtk_vcodec_dec_pm_plat.o \
+	v2/vcodec_dvfs.o
+
+mtk-vcodec-enc-v2-y := \
+	mtk_vcodec_enc_drv.o \
+	venc_drv_if.o \
+	mtk_vcodec_enc.o \
+	mtk_vcodec_enc_pm.o \
+	venc/venc_vcp_if.o \
+	v2/mtk_vcodec_enc_pm_plat.o \
+	v2/vcodec_dvfs.o

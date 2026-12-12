@@ -379,6 +379,14 @@ static int seninf_core_pm_runtime_put(struct seninf_core *core)
 
 static irqreturn_t mtk_irq_seninf(int irq, void *data)
 {
+	struct seninf_core *core = (struct seninf_core *)data;
+
+	if (!core || (!core->vsync_irq_en_flag && !core->csi_irq_en_flag)) {
+		disable_irq_nosync(irq);
+		if (core)
+			core->irq_enabled = false;
+		return IRQ_HANDLED;
+	}
 	g_seninf_ops->_irq_handler(irq, data);
 	return IRQ_HANDLED;
 }
@@ -487,13 +495,15 @@ static int seninf_core_probe(struct platform_device *pdev)
 		return -ENODEV;
 	}
 
-	ret = devm_request_irq(dev, irq, mtk_irq_seninf, 0,
+	ret = devm_request_irq(dev, irq, mtk_irq_seninf, IRQF_NO_AUTOEN,
 				dev_name(dev), core);
 	if (ret) {
 		dev_dbg(dev, "failed to request irq=%d\n", irq);
 		return ret;
 	}
-	dev_dbg(dev, "registered irq=%d\n", irq);
+	core->irq = irq;
+	core->irq_enabled = false;
+	dev_dbg(dev, "registered irq=%d (no_autoen)\n", irq);
 	/* flag for err detection */
 	core->err_detect_init_flag = 0;
 

@@ -203,7 +203,7 @@ static int unset_reg(struct adaptor_ctx *ctx, void *data, int val)
 	reg = ctx->regulator[idx];
 
 	adaptor_logd(ctx, "E! idx(%llu),val(%d)\n", idx, val);
-	if (!ctx->regulator[idx] && IS_ERR(ctx->regulator[idx])) {
+	if (IS_ERR_OR_NULL(ctx->regulator[idx])) {
 		ctx->regulator[idx] = NULL;
 		adaptor_logi(ctx,"ERR: regulator at index %llu is Invalid regulator pointer\n", idx);
 		WRAP_AEE_EXCEPTION("unset_reg", "Err: Invalid regulator pointer");
