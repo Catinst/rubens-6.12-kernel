@@ -2920,6 +2920,9 @@ static void ufs_mtk_dev_vreg_set_lpm(struct ufs_hba *hba, bool lpm)
 	if (lpm && ufshcd_is_ufs_dev_active(hba))
 		return;
 
+	if (!ufs_mtk_is_allow_vccqx_lpm(hba))
+		skip_vccqx = true;
+
 	/* Skip vccqx lpm control and control vsx only */
 	if (!hba->vreg_info.vccq && !hba->vreg_info.vccq2)
 		skip_vccqx = true;
@@ -2928,19 +2931,9 @@ static void ufs_mtk_dev_vreg_set_lpm(struct ufs_hba *hba, bool lpm)
 	if (!hba->vreg_info.vcc)
 		skip_vccqx = true;
 
-	/* Broken vcc keep vcc always on, most case control vsx only */
-	if (lpm && hba->vreg_info.vcc && hba->vreg_info.vcc->enabled) {
-		/* Some device vccqx/vsx can enter lpm */
-		if (ufs_mtk_is_allow_vccqx_lpm(hba))
-			skip_vccqx = false;
-		else /* control vsx only */
-			skip_vccqx = true;
-	}
-
 	if (lpm) {
 		if (!skip_vccqx)
 			ufs_mtk_vccqx_set_lpm(hba, lpm);
-		ufs_mtk_vsx_set_lpm(hba, lpm);
 	} else {
 		ufs_mtk_vsx_set_lpm(hba, lpm);
 		if (!skip_vccqx)
@@ -2987,7 +2980,8 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
 	if (ufshcd_is_link_off(hba))
 		ufs_mtk_device_reset_ctrl(host->host_id, 0, res);
 
-	ufs_mtk_sram_pwr_ctrl(host->host_id, false, res);
+	ufs_mtk_sram_pwr_ctrl(host->host_id, false,
+			      (unsigned long)hba->dev_info.wspecversion, res);
 
 	/* Release pm_qos/clk if enter suspend is scale up mode */
 	if (ufshcd_is_clkscaling_supported(hba) && (host->clk_scale_up)) {
@@ -3015,7 +3009,8 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL)
 		ufs_mtk_dev_vreg_set_lpm(hba, false);
 
-	ufs_mtk_sram_pwr_ctrl(host->host_id, true, res);
+	ufs_mtk_sram_pwr_ctrl(host->host_id, true,
+			      (unsigned long)hba->dev_info.wspecversion, res);
 
 	err = ufs_mtk_mphy_power_on(hba, true);
 	if (err)
