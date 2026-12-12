@@ -9870,24 +9870,14 @@
 			#size-cells = <2>;
 			ranges;
 			/*
-			 * XAGA-PORT: dr_mode must be "otg", as in the 5.10 baseline
-			 * (arch/arm64/boot/dts/vendor/mediatek/mt6895.dts: dr_mode =
-			 * "otg" + mediatek,force-vbus + usb-role-switch).
-			 *
-			 * A previous port set this to "peripheral" because it believed
-			 * otg would only register xHCI.  That is wrong: in mtu3_dr.c,
-			 * ssusb_set_mode() returns early unless dr_mode == OTG, so with
-			 * "peripheral" the role machinery never runs, no device session
-			 * is started, the UDC stays "not attached" and nothing ever
-			 * enumerates on the host (while adbd happily writes descriptors).
-			 *
-			 * role-switch-default-mode picks the initial role without needing
-			 * a Type-C mux consumer: device mode, exactly what we want for
-			 * adb.  The mux driver (drivers/misc/mediatek/typec/mux, built by
-			 * scripts/patches/15) can hand the role over later.
+			 * RUBENS-PORT: extcon_usb + mt6375-tcpc + rt_pd_manager are active and
+			 * drive USB_ROLE_DEVICE/HOST/NONE via mtu3_drd_switch. Do NOT set
+			 * role-switch-default-mode = "peripheral", otherwise mtu3 translates
+			 * USB_ROLE_NONE on cable unplug back to USB_ROLE_DEVICE, leaving UDC
+			 * stuck in "configured" (phantom USB debugging / charging notification
+			 * and -EBUSY blocking s2idle).
 			 */
 			dr_mode = "otg";
-			role-switch-default-mode = "peripheral";
 			maximum-speed = "high-speed";
 			mediatek,force-vbus;
 			mediatek,clk-mgr;
