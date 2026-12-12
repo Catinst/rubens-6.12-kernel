@@ -235,12 +235,12 @@ jobs:
             CONFIG_VIDEO_MTK_ISP_HCP_ISP71=m
           build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/mtk-ipesys-me \
             CONFIG_VIDEO_MTK_ISP_IPESYS=m
+          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/common \
+            CONFIG_VIDEO_MTK_ISP_IMGSYS=m
           build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/cmdq/isp71 \
             CONFIG_VIDEO_MTK_ISP_IMGSYS_CMDQ_ISP71=m
           build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/imgsys/isp71 \
             CONFIG_VIDEO_MTK_ISP_IMGSYS_71=m
-          build_vendor_clean ../../vendor/mediatek/kernel_modules/mtkcam/imgsys/common \
-            CONFIG_VIDEO_MTK_ISP_IMGSYS=m
           test -s vendor/mediatek/kernel_modules/mtkcam/ccusys/mtk_ccuv.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/mtk-hcp/isp71/mtk_hcp_isp71.ko
           test -s vendor/mediatek/kernel_modules/mtkcam/mtk-ipesys-me/mtk-ipesys-me.ko
@@ -359,11 +359,14 @@ jobs:
           PY
 
           echo "=== Running audit-modules.py on rubens normal list ==="
+          set -o pipefail
+          awk -v p="$POOL/" 'NF && !/^#/ {print p $0}' \
+            "$OUT/modules-load-normal.txt" > "$OUT/normal.manifest"
           python3 kernel/xaga/scripts/audit-modules.py \
-            --modules "$POOL" \
-            --symvers "$OUT/Module.symvers" \
-            --load-list "$OUT/modules-load-normal.txt" \
-            2>&1 | tee "$OUT/audit-report.txt" || true
+            "$POOL" "$OUT/Module.symvers" \
+            --manifest "$OUT/normal.manifest" \
+            --report "$OUT/audit-normal.json" \
+            2>&1 | tee "$OUT/audit-report.txt"
 
           tar --zstd -cf "$OUT/rubens-6.12.58-modules.tar.zst" -C "$OUT" modules
           ls -lh "$OUT"
