@@ -4,6 +4,7 @@
  */
 
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/iopoll.h>
 #include <linux/of.h>
@@ -930,6 +931,130 @@ err:
 static int disp_pq_legacy_frame(struct drm_crtc *crtc,
 				const struct mtk_drm_pq_proxy_ctl *proxy);
 
+struct disp_aal_hist_legacy {
+	unsigned int serviceFlags;
+	int backlight;
+	int aal0_colorHist;
+	int aal1_colorHist;
+	unsigned int aal0_maxHist[AAL_HIST_BIN];
+	unsigned int aal1_maxHist[AAL_HIST_BIN];
+	int requestPartial;
+	unsigned long long dre30_hist;
+	unsigned int panel_type;
+	int essStrengthIndex;
+	int ess_enable;
+	int dre_enable;
+	unsigned int aal0_yHist[AAL_HIST_BIN];
+	unsigned int aal1_yHist[AAL_HIST_BIN];
+	unsigned int MaxHis_denominator_pipe0[AAL_DRE_BLK_NUM];
+	unsigned int MaxHis_denominator_pipe1[AAL_DRE_BLK_NUM];
+	int srcWidth;
+	int srcHeight;
+	int pipeLineNum;
+};
+
+static int disp_pq_legacy_aal_get_hist(struct drm_crtc *crtc,
+				       void __user *uarg, u32 usize)
+{
+	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
+	struct pq_common_data *pq_data = mtk_crtc->pq_data;
+	struct disp_aal_hist_legacy *old;
+	struct DISP_AAL_HIST *hist612;
+	struct mtk_ddp_comp *comp;
+	unsigned int i, j;
+	size_t copy_len;
+	int ret = -ENODEV;
+
+	static_assert(offsetof(struct disp_aal_hist_legacy, pipeLineNum) == 712);
+
+	if (!pq_data || atomic_read(&pq_data->pipe_info_filled) != 1)
+		return -EAGAIN;
+	if (!uarg || usize < offsetof(struct disp_aal_hist_legacy, pipeLineNum))
+		return -EINVAL;
+
+	copy_len = min_t(size_t, usize, sizeof(*old));
+	old = kzalloc(sizeof(*old), GFP_KERNEL);
+	hist612 = kzalloc(sizeof(*hist612), GFP_KERNEL);
+	if (!old || !hist612) {
+		kfree(old);
+		kfree(hist612);
+		return -ENOMEM;
+	}
+
+	if (copy_from_user(old, uarg, copy_len)) {
+		ret = -EFAULT;
+		goto out;
+	}
+
+	hist612->serviceFlags = old->serviceFlags;
+	hist612->dre30_hist = old->dre30_hist;
+
+	for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
+		if (disp_pq_is_comp_for_pq_type(MTK_DISP_PQ_AAL, comp))
+			ret = mtk_ddp_comp_pq_ioctl_transact(comp, PQ_AAL_GET_HIST,
+							     hist612, sizeof(*hist612));
+	}
+	if (ret < 0)
+		goto out;
+
+	old->serviceFlags = hist612->serviceFlags;
+	old->backlight = hist612->backlight;
+	old->aal0_colorHist = hist612->aal0_colorHist;
+	old->aal1_colorHist = hist612->aal1_colorHist;
+	memcpy(old->aal0_maxHist, hist612->aal0_maxHist, sizeof(old->aal0_maxHist));
+	memcpy(old->aal1_maxHist, hist612->aal1_maxHist, sizeof(old->aal1_maxHist));
+	old->requestPartial = hist612->requestPartial;
+	old->dre30_hist = hist612->dre30_hist;
+	old->panel_type = hist612->panel_type;
+	old->essStrengthIndex = hist612->essStrengthIndex;
+	old->ess_enable = hist612->ess_enable;
+	old->dre_enable = hist612->dre_enable;
+	memcpy(old->aal0_yHist, hist612->aal0_yHist, sizeof(old->aal0_yHist));
+	memcpy(old->aal1_yHist, hist612->aal1_yHist, sizeof(old->aal1_yHist));
+	memcpy(old->MaxHis_denominator_pipe0, hist612->MaxHis_denominator_pipe0,
+	       sizeof(old->MaxHis_denominator_pipe0));
+	memcpy(old->MaxHis_denominator_pipe1, hist612->MaxHis_denominator_pipe1,
+	       sizeof(old->MaxHis_denominator_pipe1));
+	old->srcWidth = hist612->srcWidth;
+	old->srcHeight = hist612->srcHeight;
+	old->pipeLineNum = hist612->pipeLineNum;
+
+	if (copy_to_user(uarg, old, copy_len))
+		ret = -EFAULT;
+out:
+	kfree(old);
+	kfree(hist612);
+	return ret;
+}
+
+static int disp_pq_legacy_aal_get_size(struct drm_crtc *crtc,
+				       void __user *uarg, u32 usize)
+{
+	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
+	struct pq_common_data *pq_data = mtk_crtc->pq_data;
+	struct DISP_AAL_DISPLAY_SIZE sz;
+	struct mtk_ddp_comp *comp;
+	unsigned int i, j;
+	int ret = -ENODEV;
+
+	if (!pq_data || atomic_read(&pq_data->pipe_info_filled) != 1)
+		return -EAGAIN;
+	if (!uarg || !usize)
+		return -EINVAL;
+
+	memset(&sz, 0, sizeof(sz));
+	for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
+		if (disp_pq_is_comp_for_pq_type(MTK_DISP_PQ_AAL, comp))
+			ret = mtk_ddp_comp_pq_ioctl_transact(comp, PQ_AAL_GET_SIZE,
+							     &sz, sizeof(sz));
+	}
+	if (ret < 0)
+		return ret;
+	if (copy_to_user(uarg, &sz, min_t(size_t, usize, sizeof(sz))))
+		return -EFAULT;
+	return 0;
+}
+
 /* Stock 5.10 combines frame writes and proxy operations in one ioctl range. */
 long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
@@ -980,7 +1105,9 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 		return 0;
 	}
 	case 0x23: pq_type = MTK_DISP_PQ_GAMMA;     pq_cmd = PQ_GAMMA_SET_GAMMALUT;       break;
-	case 0x24: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQPARAM;        break;
+	case 0x24:
+		/* Removed in 6.12 (superseded by PQ_COLOR_SET_COLOR_REG). */
+		return 0;
 	case 0x25: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_PQINDEX;        break;
 	case 0x26: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_SET_COLOR_REG;      break;
 	case 0x27: pq_type = MTK_DISP_PQ_COLOR;     pq_cmd = PQ_COLOR_MUTEX_CONTROL;      break;
@@ -997,7 +1124,21 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 	case 0x34: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_INIT_DRE30;           break;
 	case 0x35: pq_type = MTK_DISP_PQ_AAL;       pq_cmd = PQ_AAL_GET_SIZE;             break;
 	case 0x40: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_GET_BIN_NUM;          break;
-	case 0x42: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_EVENTCTL;             break;
+	case 0x41: {
+		/* 6.12 disp_c3d has no legacy IRQ wait ioctl; sleep briefly to avoid
+		 * busy-looping or erroring out the PQ TRS thread.
+		 */
+		unsigned int irq_val = 0;
+
+		if (msleep_interruptible(200))
+			return -EINTR;
+		if (arg && copy_to_user((void __user *)arg, &irq_val, sizeof(irq_val)))
+			return -EFAULT;
+		return 0;
+	}
+	case 0x42:
+		/* 6.12 disp_c3d_ioctl_transact does not implement PQ_C3D_EVENTCTL. */
+		return 0;
 	case 0x43: pq_type = MTK_DISP_PQ_DITHER;    pq_cmd = PQ_DITHER_SET_DITHER_PARAM;  break;
 	case 0x44: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_SET_LUT;              break;
 	case 0x45: pq_type = MTK_DISP_PQ_C3D;       pq_cmd = PQ_C3D_BYPASS;               break;
@@ -1037,13 +1178,20 @@ long mtk_xaga_legacy_pq_ioctl(struct file *file, unsigned int cmd, unsigned long
 		else
 			status = disp_pq_legacy_frame(crtc, &proxy);
 		break;
+	case PQ_AAL_GET_HIST:
+		status = disp_pq_legacy_aal_get_hist(crtc, (void __user *)arg, proxy.size);
+		break;
+	case PQ_AAL_GET_SIZE:
+		status = disp_pq_legacy_aal_get_size(crtc, (void __user *)arg, proxy.size);
+		break;
 	default:
 		status = mtk_drm_ioctl_pq_proxy(dev, &proxy, file_priv);
 		break;
 	}
 
-	pr_info_ratelimited("[RUBENS-PQ] ioctl=0x%x pq_type=%u pq_cmd=%u size=%u ret=%d\n",
-			    nr - DRM_COMMAND_BASE, pq_type, pq_cmd, proxy.size, status);
+	if (status < 0)
+		pr_info_ratelimited("[RUBENS-PQ] ioctl=0x%x pq_type=%u pq_cmd=%u size=%u ret=%d\n",
+				    nr - DRM_COMMAND_BASE, pq_type, pq_cmd, proxy.size, status);
 	return status;
 }
 

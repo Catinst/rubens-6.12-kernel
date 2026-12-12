@@ -300,6 +300,17 @@ static int gf_get_gpio_dts_info(struct gf_device *gf_dev)
 		gf_debug(ERR_LOG, "%s can't find fingerprint pinctrl irq\n",
 			 __func__);
 		//return ret;
+	} else {
+		pinctrl_select_state(gf_dev->pinctrl_gpios, gf_dev->pins_irq);
+	}
+
+	{
+		struct pinctrl_state *pins_eint =
+			pinctrl_lookup_state(gf_dev->pinctrl_gpios, "eint_init");
+		if (!IS_ERR(pins_eint)) {
+			pinctrl_select_state(gf_dev->pinctrl_gpios, pins_eint);
+			gf_debug(ERR_LOG, "[gf][goodix_test] %s eint_init selected\n", __func__);
+		}
 	}
 
 	gf_debug(ERR_LOG, "[gf][goodix_test] %s goodix_irq found\n", __func__);
@@ -418,8 +429,8 @@ static void gf_spi_clk_enable(struct gf_device *gf_dev, u8 bonoff)
 {
 	if (bonoff) {
 		if (atomic_read(&clk_ref) == 0) {
-			pr_err("%s : ree control spi clk, enable spi clk\n",
-			       __func__);
+			gf_debug(DEBUG_LOG, "%s : ree control spi clk, enable spi clk\n",
+				 __func__);
 			mt_spi_enable_master_clk(gf_dev->spi);
 		}
 		atomic_inc(&clk_ref);
@@ -430,8 +441,8 @@ static void gf_spi_clk_enable(struct gf_device *gf_dev, u8 bonoff)
 		gf_debug(DEBUG_LOG, "%s : decrease spi clk ref to %d\n",
 			 __func__, atomic_read(&clk_ref));
 		if (atomic_read(&clk_ref) == 0) {
-			pr_err("%s :ree control spi clk, disable spi clk\n",
-			       __func__);
+			gf_debug(DEBUG_LOG, "%s :ree control spi clk, disable spi clk\n",
+				 __func__);
 			mt_spi_disable_master_clk(gf_dev->spi);
 		}
 	}
