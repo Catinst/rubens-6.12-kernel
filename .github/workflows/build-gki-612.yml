@@ -109,7 +109,7 @@ jobs:
 
       - name: Cache prebuilt GKI device tree (for fast module iteration)
         id: cache-gki-device
-        if: ${{ inputs.stage == 'rubens-drivers' }}
+        if: ${{ inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers' }}
         uses: actions/cache@v4
         with:
           path: /tmp/gki-device-cache
@@ -138,7 +138,7 @@ jobs:
           python3 kernel/xaga/scripts/gki-abi-check.py --out out/gki-device
 
       - name: Save GKI device cache archive for fast future driver builds
-        if: ${{ inputs.stage == 'rubens-drivers' && steps.cache-gki-device.outputs.cache-hit != 'true' }}
+        if: ${{ (inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers') && steps.cache-gki-device.outputs.cache-hit != 'true' }}
         run: |
           mkdir -p /tmp/gki-device-cache
           tar --zstd -cf /tmp/gki-device-cache/gki-device.tar.zst -C out \
@@ -155,7 +155,7 @@ jobs:
           ls -lh /tmp/gki-device-cache/gki-device.tar.zst
 
       - name: Persist GKI device cache immediately (before driver build)
-        if: ${{ inputs.stage == 'rubens-drivers' && steps.cache-gki-device.outputs.cache-hit != 'true' }}
+        if: ${{ (inputs.stage == 'gki-device' || inputs.stage == 'rubens-drivers') && steps.cache-gki-device.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: /tmp/gki-device-cache
