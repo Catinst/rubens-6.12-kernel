@@ -75,8 +75,11 @@ static inline void _ufs_mtk_smc(struct ufs_mtk_smc_arg s)
 #define ufs_mtk_device_reset_ctrl(host_id, high, res) \
 	ufs_mtk_smc(host_id, UFS_MTK_SIP_DEVICE_RESET, &(res), high)
 
-#define ufs_mtk_sram_pwr_ctrl(host_id, on, res) \
-	ufs_mtk_smc(host_id, UFS_MTK_SIP_SRAM_PWR_CTRL, &(res), on)
+/* BIT(5) is the vendor's UFS_MTK_SIP_HOST_PWR_CTRL; the trusted firmware
+ * handler takes the UFS version as its second argument (v2).
+ */
+#define ufs_mtk_sram_pwr_ctrl(host_id, on, ufs_version, res) \
+	ufs_mtk_smc(host_id, UFS_MTK_SIP_SRAM_PWR_CTRL, &(res), on, ufs_version)
 
 #define ufs_mtk_get_vcc_num(host_id, res) \
 	ufs_mtk_smc(host_id, UFS_MTK_SIP_GET_VCC_NUM, &(res))

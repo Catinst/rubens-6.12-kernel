@@ -703,10 +703,6 @@ int disp_ccorr_cfg_set_ccorr(struct mtk_ddp_comp *comp,
 		PQ_ERR("DISP_IOCTL_SET_CCORR: failed\n");
 		return -EFAULT;
 	}
-	pr_info_ratelimited("[RUBENS-CCORR] wrote %s linear=%u coef=[%u,%u,%u] dual=%d\n",
-			    mtk_dump_comp_str(comp), ccorr_config->linear,
-			    ccorr_config->coef[0][0], ccorr_config->coef[1][1],
-			    ccorr_config->coef[2][2], comp->mtk_crtc->is_dual_pipe);
 
 	if (comp->mtk_crtc->is_dual_pipe) {
 		struct mtk_ddp_comp *comp_ccorr1 = ccorr->companion;
